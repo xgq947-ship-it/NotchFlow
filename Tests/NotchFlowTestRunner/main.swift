@@ -99,6 +99,15 @@ struct NotchFlowTestRunner {
             try expect(!script.contains("open -n"), "script must not use open -n")
         }
 
+        run("app does not mutate global NOTCHFLOW launchctl environment", failures: &failures) {
+            let appDelegate = try String(contentsOfFile: "NotchFlow/AppDelegate.swift", encoding: .utf8)
+            let environmentController = try? String(contentsOfFile: "NotchFlow/EnvironmentController.swift", encoding: .utf8)
+
+            try expect(!appDelegate.contains("EnvironmentController"), "app must not enable NotchFlow by launchctl side effect")
+            try expect(!(environmentController ?? "").contains("launchctl"), "app must not call launchctl setenv/unsetenv")
+            try expect(!(environmentController ?? "").contains("NOTCHFLOW_ENABLED"), "app must not own the workflow opt-in variable")
+        }
+
         run("parses launch agent plist core fields", failures: &failures) {
             let plist = """
             <?xml version="1.0" encoding="UTF-8"?>

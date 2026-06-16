@@ -18,19 +18,7 @@ NotchFlow 是独立 macOS 菜单栏 App，用 `notchflow://` URL Scheme 接收 w
 
 脚本会构建 SwiftPM target，生成项目根目录下的 `NotchFlow.app`，注册 `notchflow://` URL Scheme，并以前台 app bundle 方式启动。App 使用 `.accessory`，不会显示在 Dock。
 
-App 启动时会执行：
-
-```bash
-launchctl setenv NOTCHFLOW_ENABLED 1
-```
-
-App 退出时会执行：
-
-```bash
-launchctl unsetenv NOTCHFLOW_ENABLED
-```
-
-已经打开的终端窗口可能不会自动继承新变量；新开的终端或由登录会话启动的进程会更稳。
+App 只负责接收和显示 `notchflow://` 事件，不会写 `launchctl setenv NOTCHFLOW_ENABLED`。需要业务 workflow 上报时，在运行 workflow 的当前终端局部执行 `export NOTCHFLOW_ENABLED=1`；不要用全局 `launchctl setenv`，避免 launchd 定时任务和新终端被动继承。
 
 ## 手动触发
 
