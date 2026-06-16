@@ -21,8 +21,9 @@ public enum WorkflowDisplayStatus: String, Codable, Equatable, Sendable {
     public var accentColor: Color {
         switch self {
         case .idle: return .secondary
-        case .running: return Color(red: 0.21, green: 0.92, blue: 0.48)
-        case .success: return Color(red: 0.18, green: 0.84, blue: 0.38)
+        // running 用青蓝、success 用绿，拉开区分度（旧版两者都偏绿、难分辨）。
+        case .running: return Color(red: 0.27, green: 0.67, blue: 1.0)
+        case .success: return Color(red: 0.20, green: 0.85, blue: 0.45)
         case .failed: return Color(red: 0.95, green: 0.25, blue: 0.24)
         case .waiting: return Color(red: 1.0, green: 0.62, blue: 0.20)
         }

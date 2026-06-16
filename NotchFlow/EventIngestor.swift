@@ -20,7 +20,7 @@ final class EventIngestor {
         cancelTimer(for: event.workflowId)
         switch event.status {
         case .success:
-            scheduleRemoval(for: event.workflowId, after: 2)
+            scheduleRemoval(for: event.workflowId, after: 3.5)
         case .running:
             scheduleStaleRemoval(for: event.workflowId, after: 600)
         case .failed, .waiting, .idle:

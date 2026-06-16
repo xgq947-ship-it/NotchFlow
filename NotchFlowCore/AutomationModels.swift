@@ -42,12 +42,24 @@ public enum AutomationStatus: String, Codable, Equatable, Sendable {
 
     public var accentColor: Color {
         switch self {
-        case .running: return Color(red: 0.21, green: 0.92, blue: 0.48)
-        case .loaded: return Color(red: 0.18, green: 0.84, blue: 0.38)
+        // running 绿、loaded 青——拉开"运行中 vs 已加载未运行"的区分度。
+        case .running: return Color(red: 0.20, green: 0.85, blue: 0.45)
+        case .loaded: return Color(red: 0.30, green: 0.78, blue: 0.80)
         case .scheduled: return Color(red: 0.36, green: 0.65, blue: 0.98)
         case .paused: return Color(red: 1.0, green: 0.62, blue: 0.20)
         case .error: return Color(red: 0.95, green: 0.25, blue: 0.24)
         case .unknown: return .secondary
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .running: return "bolt.fill"
+        case .loaded: return "circle.dashed"
+        case .scheduled: return "clock.fill"
+        case .paused: return "pause.fill"
+        case .error: return "exclamationmark.triangle.fill"
+        case .unknown: return "questionmark.circle"
         }
     }
 }
