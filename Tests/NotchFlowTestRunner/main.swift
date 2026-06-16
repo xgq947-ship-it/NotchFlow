@@ -55,6 +55,325 @@ struct NotchFlowTestRunner {
             try expectEqual(model.activeItems.map(\.workflowId), ["new"])
         }
 
+        run("single instance policy terminates later duplicate app instance", failures: &failures) {
+            let bundleId = "com.dasheng.NotchFlow"
+            let runningApplications = [
+                RunningApplicationSnapshot(
+                    processIdentifier: 100,
+                    bundleIdentifier: bundleId,
+                    launchDate: date(10)
+                ),
+                RunningApplicationSnapshot(
+                    processIdentifier: 200,
+                    bundleIdentifier: bundleId,
+                    launchDate: date(20)
+                ),
+                RunningApplicationSnapshot(
+                    processIdentifier: 300,
+                    bundleIdentifier: "com.example.Other",
+                    launchDate: date(1)
+                )
+            ]
+
+            try expect(
+                !SingleInstancePolicy.shouldTerminateCurrentProcess(
+                    currentProcessIdentifier: 100,
+                    bundleIdentifier: bundleId,
+                    runningApplications: runningApplications
+                ),
+                "expected earliest NotchFlow process to stay alive"
+            )
+            try expect(
+                SingleInstancePolicy.shouldTerminateCurrentProcess(
+                    currentProcessIdentifier: 200,
+                    bundleIdentifier: bundleId,
+                    runningApplications: runningApplications
+                ),
+                "expected later NotchFlow process to terminate"
+            )
+        }
+
+        run("build script does not force a new app instance", failures: &failures) {
+            let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
+
+            try expect(!script.contains("open -n"), "script must not use open -n")
+        }
+
+        run("parses launch agent plist core fields", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>com.dasheng.cat-hourly-sales</string>
+              <key>ProgramArguments</key>
+              <array>
+                <string>/bin/bash</string>
+                <string>/Users/dasheng/.hermes/scripts/cat_hourly_sales_wrapper.sh</string>
+              </array>
+              <key>StartCalendarInterval</key>
+              <array>
+                <dict>
+                  <key>Hour</key>
+                  <integer>8</integer>
+                  <key>Minute</key>
+                  <integer>0</integer>
+                </dict>
+                <dict>
+                  <key>Hour</key>
+                  <integer>9</integer>
+                  <key>Minute</key>
+                  <integer>30</integer>
+                </dict>
+              </array>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.label, "com.dasheng.cat-hourly-sales")
+            try expectEqual(definition.programArguments, [
+                "/bin/bash",
+                "/Users/dasheng/.hermes/scripts/cat_hourly_sales_wrapper.sh"
+            ])
+            try expectEqual(definition.runAtLoad, false)
+            try expectEqual(definition.startInterval, nil)
+            try expectEqual(definition.startCalendarInterval, ["08:00", "09:30"])
+            try expectEqual(definition.command, "/bin/bash /Users/dasheng/.hermes/scripts/cat_hourly_sales_wrapper.sh")
+        }
+
+        run("parses launch daemon plist with program and run at load", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>com.example.daemon</string>
+              <key>Program</key>
+              <string>/usr/local/bin/exampled</string>
+              <key>RunAtLoad</key>
+              <true/>
+              <key>StartInterval</key>
+              <integer>3600</integer>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.label, "com.example.daemon")
+            try expectEqual(definition.program, "/usr/local/bin/exampled")
+            try expectEqual(definition.runAtLoad, true)
+            try expectEqual(definition.startInterval, 3600)
+            try expectEqual(definition.command, "/usr/local/bin/exampled")
+            try expect(definition.startCalendarInterval.isEmpty, "expected no calendar entries")
+        }
+
+        run("parses hermes cron jobs json", failures: &failures) {
+            let json = """
+            {
+              "jobs": [
+                {
+                  "id": "f17b1ee2382f",
+                  "name": "猫超商品列表月更",
+                  "script": "maochao_product_list_monthly.py",
+                  "schedule": {"kind": "cron", "expr": "30 9 1 * *", "display": "30 9 1 * *"},
+                  "schedule_display": "30 9 1 * *",
+                  "enabled": true,
+                  "paused_at": null,
+                  "state": "scheduled",
+                  "last_status": "ok"
+                },
+                {
+                  "id": "abc123",
+                  "name": "暂停的任务",
+                  "prompt": "总结今日销售",
+                  "schedule_display": "0 18 * * *",
+                  "enabled": false,
+                  "paused_at": "2026-06-01T00:00:00+08:00",
+                  "state": "paused"
+                }
+              ]
+            }
+            """
+            let jobs = try HermesCronParser.parseJSON(Data(json.utf8))
+
+            try expectEqual(jobs.count, 2)
+            try expectEqual(jobs[0].id, "f17b1ee2382f")
+            try expectEqual(jobs[0].name, "猫超商品列表月更")
+            try expectEqual(jobs[0].schedule, "30 9 1 * *")
+            try expectEqual(jobs[0].command, "maochao_product_list_monthly.py")
+            try expectEqual(jobs[0].status, .scheduled)
+            try expectEqual(jobs[1].status, .paused)
+            try expectEqual(jobs[1].command, "总结今日销售")
+        }
+
+        run("parses hermes cron list text output", failures: &failures) {
+            let text = """
+                f17b1ee2382f [active]
+                  Name:      猫超商品列表月更
+                  Schedule:  30 9 1 * *
+                  Script:    maochao_product_list_monthly.py
+
+                abc123 [paused]
+                  Name:      暂停的任务
+                  Schedule:  0 18 * * *
+                  Script:    summary.py
+            """
+            let jobs = HermesCronParser.parseText(text)
+
+            try expectEqual(jobs.count, 2)
+            try expectEqual(jobs[0].id, "f17b1ee2382f")
+            try expectEqual(jobs[0].name, "猫超商品列表月更")
+            try expectEqual(jobs[0].schedule, "30 9 1 * *")
+            try expectEqual(jobs[0].command, "maochao_product_list_monthly.py")
+            try expectEqual(jobs[0].status, .scheduled)
+            try expectEqual(jobs[1].status, .paused)
+        }
+
+        run("automation probe turns a query failure into an error result", failures: &failures) {
+            struct Boom: Error {}
+            let result = AutomationProbe.capture(source: "launchctl list") {
+                throw Boom()
+            }
+
+            try expect(result.items.isEmpty, "failed probe must not surface items")
+            try expect(result.errorMessage != nil, "failed probe must record an error message")
+        }
+
+        run("classifies a weekly launch agent and formats its schedule", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>com.dasheng.mac-monthly-cleanup</string>
+              <key>RunAtLoad</key>
+              <false/>
+              <key>StartCalendarInterval</key>
+              <dict>
+                <key>Weekday</key>
+                <integer>1</integer>
+                <key>Hour</key>
+                <integer>10</integer>
+                <key>Minute</key>
+                <integer>0</integer>
+              </dict>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.group, .weeklyMonthly)
+            try expectEqual(definition.scheduleDescription, "每周一 10:00")
+        }
+
+        run("classifies a monthly launch agent and formats its schedule", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>com.dasheng.cat-monthly-bill</string>
+              <key>StartCalendarInterval</key>
+              <dict>
+                <key>Day</key>
+                <integer>1</integer>
+                <key>Hour</key>
+                <integer>15</integer>
+                <key>Minute</key>
+                <integer>30</integer>
+              </dict>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.group, .weeklyMonthly)
+            try expectEqual(definition.scheduleDescription, "每月1号 15:30")
+        }
+
+        run("classifies a daily launch agent and summarizes many times", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>com.dasheng.cat-hourly-sales</string>
+              <key>StartCalendarInterval</key>
+              <array>
+                <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
+                <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+                <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+                <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
+              </array>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.group, .daily)
+            try expectEqual(definition.scheduleDescription, "08:00–11:00（共 4 次）")
+        }
+
+        run("classifies a keep-alive launch agent as infrastructure", failures: &failures) {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>Label</key>
+              <string>ai.hermes.gateway</string>
+              <key>KeepAlive</key>
+              <true/>
+              <key>RunAtLoad</key>
+              <true/>
+            </dict>
+            </plist>
+            """
+            let definition = try LaunchAgentPlistParser.parse(data: Data(plist.utf8))
+
+            try expectEqual(definition.keepAlive, true)
+            try expectEqual(definition.group, .infrastructure)
+            try expectEqual(definition.scheduleDescription, "开机自启 + 崩溃重启")
+        }
+
+        run("formats a monthly cron expression into a friendly schedule", failures: &failures) {
+            try expectEqual(HermesCronParser.friendlySchedule(cron: "0 9 1 * *"), "1号 09:00")
+            try expectEqual(HermesCronParser.friendlySchedule(cron: "30 15 1 * *"), "1号 15:30")
+            // Unsupported patterns fall back to the raw expression untouched.
+            try expectEqual(HermesCronParser.friendlySchedule(cron: "*/5 * * * *"), "*/5 * * * *")
+        }
+
+        run("captures the no_agent flag from hermes cron json", failures: &failures) {
+            let json = """
+            {"jobs": [{"id": "x", "name": "月更", "script": "a.py", "no_agent": true, "schedule_display": "0 9 1 * *", "enabled": true}]}
+            """
+            let jobs = try HermesCronParser.parseJSON(Data(json.utf8))
+
+            try expectEqual(jobs.count, 1)
+            try expectEqual(jobs[0].noAgent, true)
+        }
+
+        run("automation probe passes items through on success", failures: &failures) {
+            let item = AutomationItem(
+                id: "launchd:com.example.daemon",
+                category: .launchd,
+                name: "com.example.daemon",
+                status: .loaded,
+                source: "/Library/LaunchDaemons",
+                detail: "/usr/local/bin/exampled",
+                schedule: nil,
+                readAt: date(0)
+            )
+            let result = AutomationProbe.capture(source: "/Library/LaunchDaemons") {
+                [item]
+            }
+
+            try expectEqual(result.items, [item])
+            try expect(result.errorMessage == nil, "successful probe must not record an error")
+        }
+
         if failures > 0 {
             exit(1)
         }

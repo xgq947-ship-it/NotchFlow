@@ -59,6 +59,15 @@ python3 python/example_trigger.py
 
 `~/Library/Application Support/NotchFlow/status.json` 和 `history.json` 只作为缓存和调试文件，不参与触发，不做轮询。
 
+## 自动化列表
+
+菜单栏点「自动化列表」会打开一个独立窗口（不进入顶部刘海面板），按分组只读展示本机自动化任务，可点「刷新」重新读取。**纯只读，不会 load/unload/start/stop/删除任何任务。**
+
+- **定时任务（Hermes Cron）**：读取 `~/.hermes/cron/jobs.json`（若存在 `hermescron` 命令则优先用其 `list`，否则回退到 `hermes cron list`）。显示任务名、`M H D * *` 转成的友好调度（如 `1号 09:00`）、启用/暂停状态。
+- **macOS launchd 服务**：合并 `launchctl list`（取实时 PID/状态）与 `~/Library/LaunchAgents`、`/Library/LaunchAgents`、`/Library/LaunchDaemons` 下的 plist，按调度自动分到「基础设施 / 每日定时 / 每周·每月」三组。
+
+截图里的中文说明（如「代理客户端」）在 plist 里并不存在，是 `NotchFlow/CuratedAutomationCatalog.swift` 里维护的内置说明表，叠加到实时解析结果上；未收录的服务按 Label 显示、无说明。
+
 ## 开发验证
 
 ```bash

@@ -43,6 +43,10 @@ struct MenuBarContent: View {
                 AppServices.shared.windowController.hide()
             }
             Divider()
+            Button("自动化列表") {
+                AppServices.shared.automationWindowController.show()
+            }
+            Divider()
             Button("退出") {
                 NSApp.terminate(nil)
             }
