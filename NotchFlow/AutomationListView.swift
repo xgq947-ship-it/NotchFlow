@@ -1,12 +1,18 @@
 import NotchFlowCore
 import SwiftUI
 
+/// 侧栏选择项。
+enum AutomationSelection: Hashable {
+    case overview
+    case status(AutomationStatus)
+    case group(String) // "<domainTitle>/<subgroupTitle>"
+}
+
 @MainActor
 final class AutomationListViewModel: ObservableObject {
     @Published private(set) var snapshot: AutomationSnapshot?
     @Published private(set) var isLoading = false
     @Published var searchText = ""
-    @Published var statusFilter: AutomationStatus?
 
     private let service = AutomationInventoryService()
 
@@ -25,9 +31,10 @@ final class AutomationListViewModel: ObservableObject {
         }
     }
 
-    /// 扁平化所有条目，用于顶部健康概览统计。
+    var domains: [AutomationDomain] { snapshot?.domains ?? [] }
+
     var allItems: [AutomationItem] {
-        snapshot?.domains.flatMap { $0.subgroups.flatMap(\.items) } ?? []
+        domains.flatMap { $0.subgroups.flatMap(\.items) }
     }
 
     var totalCount: Int { allItems.count }
@@ -36,55 +43,59 @@ final class AutomationListViewModel: ObservableObject {
         allItems.filter { $0.status == status }.count
     }
 
-    /// 应用搜索词 + 状态筛选后的 domains；过滤后为空的子组 / domain 自动隐藏（有错误通知的 domain 仍保留）。
-    var filteredDomains: [AutomationDomain] {
-        guard let domains = snapshot?.domains else {
-            return []
+    var attentionItems: [AutomationItem] {
+        allItems.filter { $0.status == .error || $0.status == .paused }
+    }
+
+    func subgroup(id: String) -> (domain: AutomationDomain, subgroup: AutomationSubgroup)? {
+        for domain in domains {
+            for subgroup in domain.subgroups where "\(domain.title)/\(subgroup.title)" == id {
+                return (domain, subgroup)
+            }
         }
+        return nil
+    }
+
+    func items(withStatus status: AutomationStatus) -> [AutomationItem] {
+        allItems.filter { $0.status == status }
+    }
+
+    func applySearch(_ items: [AutomationItem]) -> [AutomationItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        return domains.compactMap { domain in
-            let subgroups = domain.subgroups.compactMap { subgroup -> AutomationSubgroup? in
-                let items = subgroup.items.filter { item in
-                    let matchStatus = statusFilter == nil || item.status == statusFilter
-                    let matchQuery = query.isEmpty
-                        || item.name.lowercased().contains(query)
-                        || (item.summary?.lowercased().contains(query) ?? false)
-                        || item.detail.lowercased().contains(query)
-                    return matchStatus && matchQuery
-                }
-                return items.isEmpty
-                    ? nil
-                    : AutomationSubgroup(title: subgroup.title, systemImage: subgroup.systemImage, items: items)
-            }
-            if subgroups.isEmpty && domain.notices.isEmpty {
-                return nil
-            }
-            return AutomationDomain(
-                title: domain.title,
-                systemImage: domain.systemImage,
-                note: domain.note,
-                subgroups: subgroups,
-                notices: domain.notices
-            )
+        guard !query.isEmpty else {
+            return items
         }
+        return items.filter { item in
+            item.name.lowercased().contains(query)
+                || (item.summary?.lowercased().contains(query) ?? false)
+                || item.detail.lowercased().contains(query)
+        }
+    }
+
+    var readAtText: String {
+        guard let readAt = snapshot?.readAt else {
+            return "只读查询"
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm:ss"
+        return "读取于 \(formatter.string(from: readAt)) · 只读"
     }
 }
 
 struct AutomationListView: View {
     @StateObject private var viewModel = AutomationListViewModel()
+    @State private var selection: AutomationSelection? = .overview
 
-    private let summaryStatuses: [AutomationStatus] = [.running, .scheduled, .loaded, .paused, .error]
+    private let sidebarStatuses: [AutomationStatus] = [.running, .scheduled, .loaded, .paused, .error]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            if viewModel.snapshot != nil {
-                summaryBar
-            }
-            Divider()
-            content
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 210, ideal: 234, max: 280)
+        } detail: {
+            detail
         }
-        .frame(minWidth: 720, minHeight: 540)
+        .frame(minWidth: 760, minHeight: 560)
         .onAppear {
             if viewModel.snapshot == nil {
                 viewModel.refresh()
@@ -92,101 +103,119 @@ struct AutomationListView: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("自动化列表")
-                    .font(.title2.weight(.semibold))
-                Text(readAtText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            searchField
-            Button {
-                viewModel.refresh()
-            } label: {
-                Label("刷新", systemImage: "arrow.clockwise")
-            }
-            .disabled(viewModel.isLoading)
-        }
-        .padding(16)
-    }
+    // MARK: - Sidebar
 
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("搜索名称 / 描述", text: $viewModel.searchText)
-                .textFieldStyle(.plain)
-                .frame(width: 170)
-            if !viewModel.searchText.isEmpty {
-                Button {
-                    viewModel.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.06), in: Capsule())
-    }
+    private var sidebar: some View {
+        List(selection: $selection) {
+            Label("概览", systemImage: "square.grid.2x2")
+                .tag(AutomationSelection.overview)
 
-    private var summaryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                StatChip(
-                    label: "全部",
-                    count: viewModel.totalCount,
-                    color: .secondary,
-                    selected: viewModel.statusFilter == nil
-                ) {
-                    viewModel.statusFilter = nil
+            if viewModel.snapshot != nil {
+                Section("状态") {
+                    ForEach(sidebarStatuses, id: \.self) { status in
+                        let count = viewModel.count(of: status)
+                        if count > 0 {
+                            sidebarRow(
+                                title: status.label,
+                                systemImage: status.systemImage,
+                                tint: status.accentColor,
+                                count: count
+                            )
+                            .tag(AutomationSelection.status(status))
+                        }
+                    }
                 }
-                ForEach(summaryStatuses, id: \.self) { status in
-                    let count = viewModel.count(of: status)
-                    if count > 0 {
-                        StatChip(
-                            label: status.label,
-                            count: count,
-                            color: status.accentColor,
-                            selected: viewModel.statusFilter == status
-                        ) {
-                            viewModel.statusFilter = (viewModel.statusFilter == status) ? nil : status
+
+                ForEach(viewModel.domains) { domain in
+                    Section(domain.title) {
+                        ForEach(domain.subgroups) { subgroup in
+                            if !subgroup.items.isEmpty {
+                                sidebarRow(
+                                    title: subgroup.title,
+                                    systemImage: subgroup.systemImage,
+                                    tint: .secondary,
+                                    count: subgroup.items.count
+                                )
+                                .tag(AutomationSelection.group("\(domain.title)/\(subgroup.title)"))
+                            }
                         }
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            if viewModel.snapshot != nil {
+                Text(viewModel.readAtText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+            }
         }
     }
+
+    private func sidebarRow(title: String, systemImage: String, tint: Color, count: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(tint)
+                .frame(width: 18)
+            Text(title)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text("\(count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Detail
 
     @ViewBuilder
-    private var content: some View {
-        if viewModel.snapshot != nil {
-            let domains = viewModel.filteredDomains
-            if domains.isEmpty {
-                emptyState(icon: "magnifyingglass", text: "没有匹配的自动化项")
+    private var detail: some View {
+        Group {
+            if viewModel.snapshot == nil {
+                if viewModel.isLoading {
+                    ProgressView("正在读取…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    emptyState(icon: "tray", text: "暂无数据，点击刷新")
+                }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        ForEach(domains) { domain in
-                            DomainView(domain: domain)
-                        }
+                switch selection ?? .overview {
+                case .overview:
+                    OverviewDetail(viewModel: viewModel, selection: $selection)
+                case let .status(status):
+                    ItemListDetail(
+                        title: status.label,
+                        systemImage: status.systemImage,
+                        items: viewModel.applySearch(viewModel.items(withStatus: status)),
+                        searchText: $viewModel.searchText
+                    )
+                case let .group(id):
+                    if let found = viewModel.subgroup(id: id) {
+                        ItemListDetail(
+                            title: found.subgroup.title,
+                            systemImage: found.subgroup.systemImage,
+                            items: viewModel.applySearch(found.subgroup.items),
+                            searchText: $viewModel.searchText
+                        )
+                    } else {
+                        emptyState(icon: "questionmark.folder", text: "分组已不存在，请刷新")
                     }
-                    .padding(16)
                 }
             }
-        } else if viewModel.isLoading {
-            ProgressView("正在读取…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            emptyState(icon: "tray", text: "暂无数据，点击刷新")
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    viewModel.refresh()
+                } label: {
+                    Label("刷新", systemImage: "arrow.clockwise")
+                }
+                .disabled(viewModel.isLoading)
+            }
         }
     }
 
@@ -200,118 +229,171 @@ struct AutomationListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
 
-    private var readAtText: String {
-        guard let readAt = viewModel.snapshot?.readAt else {
-            return "只读查询，不会修改 / 启停任何任务"
+// MARK: - 概览
+
+private struct OverviewDetail: View {
+    @ObservedObject var viewModel: AutomationListViewModel
+    @Binding var selection: AutomationSelection?
+
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    private let statuses: [AutomationStatus] = [.running, .scheduled, .loaded, .paused, .error]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    StatCard(label: "全部任务", count: viewModel.totalCount, color: .accentColor, systemImage: "square.stack.3d.up")
+                        .onTapGesture { selection = .overview }
+                    ForEach(statuses, id: \.self) { status in
+                        let count = viewModel.count(of: status)
+                        if count > 0 {
+                            StatCard(
+                                label: status.label,
+                                count: count,
+                                color: status.accentColor,
+                                systemImage: status.systemImage
+                            )
+                            .onTapGesture { selection = .status(status) }
+                        }
+                    }
+                }
+
+                let attention = viewModel.attentionItems
+                if !attention.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("需要关注", systemImage: "exclamationmark.bubble")
+                            .font(.headline)
+                        VStack(spacing: 4) {
+                            ForEach(attention) { item in
+                                AutomationRow(item: item)
+                            }
+                        }
+                    }
+                }
+
+                ForEach(viewModel.domains) { domain in
+                    let notices = domain.notices
+                    if !notices.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(domain.title, systemImage: domain.systemImage)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(notices) { NoticeView(notice: $0) }
+                        }
+                    }
+                }
+            }
+            .padding(20)
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return "读取于 \(formatter.string(from: readAt)) · 只读"
+        .navigationTitle("概览")
     }
 }
 
-private struct StatChip: View {
+private struct StatCard: View {
     let label: String
     let count: Int
     let color: Color
-    let selected: Bool
-    let action: () -> Void
+    let systemImage: String
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 7, height: 7)
-                Text(label)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 38, height: 38)
+                .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
                 Text("\(count)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(color)
+                    .font(.title2.weight(.bold))
+                    .contentTransition(.numericText())
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(
-                selected ? color.opacity(0.18) : Color.primary.opacity(0.05),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule().stroke(selected ? color.opacity(0.6) : Color.clear, lineWidth: 1)
-            )
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 
-private struct DomainView: View {
-    let domain: AutomationDomain
+// MARK: - 列表详情
 
-    private var itemCount: Int {
-        domain.subgroups.reduce(0) { $0 + $1.items.count }
-    }
+private struct ItemListDetail: View {
+    let title: String
+    let systemImage: String
+    let items: [AutomationItem]
+    @Binding var searchText: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label(domain.title, systemImage: domain.systemImage)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Label(title, systemImage: systemImage)
                     .font(.title3.weight(.semibold))
-                if itemCount > 0 {
-                    CountPill(count: itemCount)
-                }
+                Text("\(items.count)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
                 Spacer()
+                searchField
             }
+            .padding(16)
+            Divider()
 
-            if let note = domain.note {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            ForEach(domain.notices) { notice in
-                NoticeView(notice: notice)
-            }
-
-            ForEach(domain.subgroups) { subgroup in
-                if !subgroup.items.isEmpty {
-                    SubgroupView(subgroup: subgroup, showTitle: domain.subgroups.count > 1)
-                }
-            }
-
-            if itemCount == 0 && domain.notices.isEmpty {
-                Text("没有可显示的条目")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct SubgroupView: View {
-    let subgroup: AutomationSubgroup
-    let showTitle: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if showTitle {
-                HStack(spacing: 6) {
-                    Label(subgroup.title, systemImage: subgroup.systemImage)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("\(subgroup.items.count)")
-                        .font(.caption2.weight(.bold))
+            if items.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 28))
                         .foregroundStyle(.tertiary)
+                    Text("没有匹配的条目")
+                        .foregroundStyle(.secondary)
                 }
-            }
-            VStack(spacing: 4) {
-                ForEach(subgroup.items) { item in
-                    AutomationRow(item: item)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(items) { item in
+                            AutomationRow(item: item)
+                        }
+                    }
+                    .padding(16)
                 }
             }
         }
+        .navigationTitle(title)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("搜索", text: $searchText)
+                .textFieldStyle(.plain)
+                .frame(width: 150)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.primary.opacity(0.06), in: Capsule())
     }
 }
+
+// MARK: - 行 / 徽章 / 通知
 
 private struct AutomationRow: View {
     let item: AutomationItem
@@ -378,19 +460,6 @@ private struct StatusBadge: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(status.accentColor.opacity(0.14), in: Capsule())
-    }
-}
-
-private struct CountPill: View {
-    let count: Int
-
-    var body: some View {
-        Text("\(count)")
-            .font(.caption.weight(.bold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Color.primary.opacity(0.08), in: Capsule())
     }
 }
 
