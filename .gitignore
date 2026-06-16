@@ -1,0 +1,4 @@
+.build/
+dist/
+NotchFlow.app/
+.DS_Store

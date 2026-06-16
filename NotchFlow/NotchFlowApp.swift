@@ -1,0 +1,24 @@
+import SwiftUI
+
+@main
+@MainActor
+struct NotchFlowApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    private let services = AppServices.shared
+
+    var body: some Scene {
+        MenuBarExtra("NotchFlow", systemImage: "capsule.tophalf.filled") {
+            MenuBarContent(model: services.model)
+        }
+        Settings {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("NotchFlow")
+                    .font(.title2.weight(.semibold))
+                Text("通过 notchflow:// URL Scheme 显示当前 workflow 状态。")
+                    .foregroundStyle(.secondary)
+            }
+            .padding(24)
+            .frame(width: 420)
+        }
+    }
+}
