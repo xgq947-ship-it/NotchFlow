@@ -2,34 +2,21 @@ import AppKit
 import Foundation
 import NotchFlowCore
 
+/// 仅负责把 `notchflow://workflow/<action>?...` 解析成 `WorkflowEvent`，再交给 `EventIngestor`。
+/// URL Scheme 现在只作手动/调试 transport，workflow 主链路改走文件 inbox。
 @MainActor
 final class URLSchemeHandler: NSObject {
-    private let model: NotchStatusModel
-    private let windowController: NotchWindowController
-    private var workflowTimers: [String: DispatchWorkItem] = [:]
+    private let ingestor: EventIngestor
 
-    init(model: NotchStatusModel, windowController: NotchWindowController) {
-        self.model = model
-        self.windowController = windowController
+    init(ingestor: EventIngestor) {
+        self.ingestor = ingestor
     }
 
     func handle(_ url: URL) {
         guard let event = Self.event(from: url) else {
             return
         }
-        model.apply(event)
-        cancelTimer(for: event.workflowId)
-        switch event.status {
-        case .success:
-            scheduleRemoval(for: event.workflowId, after: 2)
-        case .running:
-            scheduleStaleRemoval(for: event.workflowId, after: 600)
-        case .failed, .waiting:
-            break
-        case .idle:
-            break
-        }
-        updateWindowVisibility()
+        ingestor.ingest(event)
     }
 
     nonisolated static func event(from url: URL) -> WorkflowEvent? {
@@ -83,48 +70,5 @@ final class URLSchemeHandler: NSObject {
     private nonisolated static func nonEmpty(_ value: String?) -> String? {
         let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func scheduleRemoval(for workflowId: String, after delay: TimeInterval) {
-        let item = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                guard let self else {
-                    return
-                }
-                self.workflowTimers.removeValue(forKey: workflowId)
-                self.model.removeWorkflow(workflowId)
-                self.updateWindowVisibility()
-            }
-        }
-        workflowTimers[workflowId] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-    }
-
-    private func scheduleStaleRemoval(for workflowId: String, after delay: TimeInterval) {
-        let item = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                guard let self else {
-                    return
-                }
-                self.workflowTimers.removeValue(forKey: workflowId)
-                self.model.removeStaleRunningWorkflows(staleAfter: delay)
-                self.updateWindowVisibility()
-            }
-        }
-        workflowTimers[workflowId] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-    }
-
-    private func cancelTimer(for workflowId: String) {
-        workflowTimers[workflowId]?.cancel()
-        workflowTimers.removeValue(forKey: workflowId)
-    }
-
-    private func updateWindowVisibility() {
-        if model.hasActiveItems {
-            windowController.show()
-        } else {
-            windowController.hide()
-        }
     }
 }

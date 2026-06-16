@@ -12,6 +12,8 @@ APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+LEGACY_APP_BUNDLES=("$ROOT_DIR/dist/$APP_NAME.app")
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
@@ -59,9 +61,29 @@ cat >"$INFO_PLIST" <<PLIST
 </plist>
 PLIST
 
+unregister_legacy_apps() {
+  for legacy_bundle in "${LEGACY_APP_BUNDLES[@]}"; do
+    if [[ -d "$legacy_bundle" ]]; then
+      if [[ -x "$LSREGISTER" ]]; then
+        "$LSREGISTER" -u "$legacy_bundle" >/dev/null 2>&1 || true
+      fi
+      rm -rf "$legacy_bundle"
+    fi
+  done
+}
+
+register_app() {
+  unregister_legacy_apps
+  if [[ -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -f "$APP_BUNDLE" >/dev/null 2>&1 || true
+  fi
+}
+
 open_app() {
   /usr/bin/open "$APP_BUNDLE"
 }
+
+register_app
 
 case "$MODE" in
   run)

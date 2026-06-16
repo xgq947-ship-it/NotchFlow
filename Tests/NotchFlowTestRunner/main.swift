@@ -93,10 +93,65 @@ struct NotchFlowTestRunner {
             )
         }
 
+        run("inbox codec round-trips a workflow event", failures: &failures) {
+            let original = event(
+                id: "orders",
+                taskName: "订单同步",
+                message: "读取订单",
+                progress: 0.5,
+                status: .running,
+                updatedAt: date(1_700_000_000)
+            )
+            let data = try WorkflowEventCodec.encode(original)
+            let decoded = try WorkflowEventCodec.decode(data)
+
+            try expectEqual(decoded.workflowId, original.workflowId)
+            try expectEqual(decoded.taskName, original.taskName)
+            try expectEqual(decoded.message, original.message)
+            try expectEqual(decoded.progress, original.progress)
+            try expectEqual(decoded.status, original.status)
+            try expectEqual(Int(decoded.updatedAt.timeIntervalSince1970), 1_700_000_000)
+        }
+
+        run("inbox codec decodes python-style UTC iso8601 with Z", failures: &failures) {
+            let json = """
+            {"message":"开始执行","status":"running","taskName":"利润分析","updatedAt":"2026-06-16T04:00:00Z","workflowId":"profit"}
+            """
+            let decoded = try WorkflowEventCodec.decode(Data(json.utf8))
+
+            try expectEqual(decoded.workflowId, "profit")
+            try expectEqual(decoded.taskName, "利润分析")
+            try expectEqual(decoded.status, .running)
+            try expect(decoded.progress == nil, "missing progress must decode as nil")
+        }
+
+        run("live paths expose inbox dir and lock file under app support", failures: &failures) {
+            let paths = Paths.live
+
+            try expect(paths.inboxDir.path.hasSuffix("NotchFlow/inbox"), "inbox must live under the app support dir")
+            try expect(paths.lockFile.lastPathComponent == "runtime.lock", "lock file must be runtime.lock")
+            try expectEqual(paths.inboxDir.deletingLastPathComponent().path, paths.appSupportDir.path)
+        }
+
         run("build script does not force a new app instance", failures: &failures) {
             let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
 
             try expect(!script.contains("open -n"), "script must not use open -n")
+        }
+
+        run("build script refreshes LaunchServices URL registration", failures: &failures) {
+            let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
+
+            try expect(script.contains("lsregister"), "script must refresh LaunchServices after generating Info.plist")
+            try expect(script.contains("-f \"$APP_BUNDLE\""), "script must force-register the generated app bundle")
+        }
+
+        run("build script unregisters legacy dist app bundle", failures: &failures) {
+            let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
+
+            try expect(script.contains("unregister_legacy_apps"), "script must remove stale URL Scheme registrations")
+            try expect(script.contains("-u \"$legacy_bundle\""), "script must unregister legacy bundles from LaunchServices")
+            try expect(script.contains("rm -rf \"$legacy_bundle\""), "script must delete the stale generated app bundle")
         }
 
         run("app does not mutate global NOTCHFLOW launchctl environment", failures: &failures) {

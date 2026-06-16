@@ -6,16 +6,40 @@ import NotchFlowCore
 final class AppServices {
     static let shared = AppServices()
 
+    let paths = Paths.live
     let model = NotchStatusModel()
     lazy var windowController = NotchWindowController(model: model)
     lazy var automationWindowController = AutomationListWindowController()
-    lazy var urlHandler = URLSchemeHandler(model: model, windowController: windowController)
+    lazy var ingestor = EventIngestor(model: model, windowController: windowController)
+    lazy var urlHandler = URLSchemeHandler(ingestor: ingestor)
+    lazy var inboxWatcher = InboxWatcher(inboxDir: paths.inboxDir, ingestor: ingestor)
+    private let liveLock = LiveLock()
 
     private init() {}
 
     func start() {
         _ = windowController
         _ = urlHandler
+        // 先持有活性锁（重试覆盖重复实例终止时的锁交接），再启动文件 inbox 监听。
+        acquireLiveLock(retriesRemaining: 5)
+        inboxWatcher.start()
+    }
+
+    func stop() {
+        inboxWatcher.stop()
+        liveLock.release()
+    }
+
+    private func acquireLiveLock(retriesRemaining: Int) {
+        if liveLock.acquire(at: paths.lockFile) {
+            return
+        }
+        guard retriesRemaining > 0 else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.acquireLiveLock(retriesRemaining: retriesRemaining - 1)
+        }
     }
 }
 
@@ -23,14 +47,7 @@ final class AppServices {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let services = AppServices.shared
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !Self.shouldTerminateAsDuplicateInstance() else {
-            NSApp.terminate(nil)
-            return
-        }
-
-        NSApp.setActivationPolicy(.accessory)
-        services.start()
+    func applicationWillFinishLaunching(_ notification: Notification) {
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(handleURLEvent(_:withReplyEvent:)),
@@ -39,7 +56,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if Self.shouldTerminateAsDuplicateInstance() {
+            NSApp.terminate(nil)
+            return
+        }
+
+        NSApp.setActivationPolicy(.accessory)
+        services.start()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        services.stop()
         NSAppleEventManager.shared().removeEventHandler(
             forEventClass: AEEventClass(kInternetEventClass),
             andEventID: AEEventID(kAEGetURL)

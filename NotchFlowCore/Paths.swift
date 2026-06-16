@@ -11,6 +11,16 @@ public struct Paths {
         self.historyJSON = historyJSON
     }
 
+    /// workflow 投递事件的收件箱：每个事件一个原子 JSON 文件，App 监听后消费并删除。
+    public var inboxDir: URL {
+        appSupportDir.appendingPathComponent("inbox", isDirectory: true)
+    }
+
+    /// App 运行期持有的 flock 活性锁；workflow 侧据此判断"App 是否在跑"。
+    public var lockFile: URL {
+        appSupportDir.appendingPathComponent("runtime.lock")
+    }
+
     public static var live: Paths {
         let base = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)

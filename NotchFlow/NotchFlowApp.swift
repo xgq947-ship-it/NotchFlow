@@ -14,7 +14,7 @@ struct NotchFlowApp: App {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NotchFlow")
                     .font(.title2.weight(.semibold))
-                Text("通过 notchflow:// URL Scheme 显示当前 workflow 状态。")
+                Text("App 运行时自动监听 workflow 状态并显示；关闭后停止监听、workflow 也不再上报。")
                     .foregroundStyle(.secondary)
             }
             .padding(24)
