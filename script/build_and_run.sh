@@ -22,6 +22,10 @@ BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS"
+# Copy (not symlink) the binary into the bundle: the executable must live inside
+# the .app with a stable code identity. Symlinking it out to .build/ makes macOS
+# run the app from a TCC-protected path (~/Desktop) and re-prompt for folder
+# access on every rebuild, which blocks the notch panel from showing.
 cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
 

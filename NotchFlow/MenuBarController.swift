@@ -7,16 +7,9 @@ struct MenuBarContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("NotchFlow")
-                .font(.headline)
-            if model.activeItems.isEmpty {
-                Text(model.taskName)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(model.status.label)
-                    .font(.caption)
-                    .foregroundStyle(model.status.accentColor)
-            } else {
+            if !model.activeItems.isEmpty {
+                Text("NotchFlow")
+                    .font(.headline)
                 ForEach(model.visibleItems(limit: 5)) { item in
                     HStack {
                         Text(item.taskName)
@@ -34,8 +27,8 @@ struct MenuBarContent: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Divider()
             }
-            Divider()
             Button("显示") {
                 AppServices.shared.windowController.show()
             }
