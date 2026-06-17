@@ -12,15 +12,19 @@ enum AutomationSelection: Hashable {
 final class AutomationListViewModel: ObservableObject {
     @Published private(set) var snapshot: AutomationSnapshot?
     @Published private(set) var isLoading = false
+    @Published private(set) var justRefreshed = false
     @Published var searchText = ""
 
     private let service = AutomationInventoryService()
+    private var refreshToken = 0
 
     func refresh() {
         guard !isLoading else {
             return
         }
         isLoading = true
+        refreshToken += 1
+        let token = refreshToken
         Task {
             let service = self.service
             let snapshot = await Task.detached(priority: .userInitiated) {
@@ -28,6 +32,13 @@ final class AutomationListViewModel: ObservableObject {
             }.value
             self.snapshot = snapshot
             self.isLoading = false
+            self.justRefreshed = true
+            // Hide the "已更新" confirmation shortly after, unless another
+            // refresh has started in the meantime.
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if self.refreshToken == token {
+                self.justRefreshed = false
+            }
         }
     }
 
@@ -85,6 +96,7 @@ final class AutomationListViewModel: ObservableObject {
 struct AutomationListView: View {
     @StateObject private var viewModel = AutomationListViewModel()
     @State private var selection: AutomationSelection? = .overview
+    @State private var refreshSpin = 0.0
 
     private let sidebarStatuses: [AutomationStatus] = [.running, .scheduled, .loaded, .paused, .error]
 
@@ -208,12 +220,22 @@ struct AutomationListView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .status) {
+                Label("已更新", systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                    .opacity(viewModel.justRefreshed ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.25), value: viewModel.justRefreshed)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    withAnimation(.easeInOut(duration: 0.6)) { refreshSpin += 360 }
                     viewModel.refresh()
                 } label: {
                     Label("刷新", systemImage: "arrow.clockwise")
+                        .rotationEffect(.degrees(refreshSpin))
                 }
+                .help("重新读取 launchd 与 Hermes Cron 状态")
                 .disabled(viewModel.isLoading)
             }
         }
