@@ -30,14 +30,20 @@ public enum WorkflowEventCodec {
         return try decoder.decode(WorkflowEvent.self, from: data)
     }
 
+    // ISO8601DateFormatter 构造不便宜且线程安全，按格式各缓存一个复用，避免每解码一个事件就新建两个。
+    private static let plainFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let fractionalFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
     static func parseDate(_ raw: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: raw) {
-            return date
-        }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: raw)
+        plainFormatter.date(from: raw) ?? fractionalFormatter.date(from: raw)
     }
 }

@@ -8,7 +8,7 @@ import NotchFlowCore
 final class EventIngestor {
     private let model: NotchStatusModel
     private let windowController: NotchWindowController
-    private var workflowTimers: [String: DispatchWorkItem] = [:]
+    private var workflowTimers: [String: Task<Void, Never>] = [:]
 
     init(model: NotchStatusModel, windowController: NotchWindowController) {
         self.model = model
@@ -30,33 +30,32 @@ final class EventIngestor {
     }
 
     private func scheduleRemoval(for workflowId: String, after delay: TimeInterval) {
-        let item = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                guard let self else {
-                    return
-                }
-                self.workflowTimers.removeValue(forKey: workflowId)
-                self.model.removeWorkflow(workflowId)
-                self.updateWindowVisibility()
-            }
+        schedule(for: workflowId, after: delay) { model in
+            model.removeWorkflow(workflowId)
         }
-        workflowTimers[workflowId] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func scheduleStaleRemoval(for workflowId: String, after delay: TimeInterval) {
-        let item = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                guard let self else {
-                    return
-                }
-                self.workflowTimers.removeValue(forKey: workflowId)
-                self.model.removeStaleRunningWorkflows(staleAfter: delay)
-                self.updateWindowVisibility()
-            }
+        schedule(for: workflowId, after: delay) { model in
+            model.removeStaleRunningWorkflows(staleAfter: delay)
         }
-        workflowTimers[workflowId] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    /// 类已是 @MainActor，用可取消的 Task 替代 DispatchWorkItem + 内层 Task 的多层套。
+    private func schedule(
+        for workflowId: String,
+        after delay: TimeInterval,
+        _ mutate: @escaping @MainActor (NotchStatusModel) -> Void
+    ) {
+        workflowTimers[workflowId] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.workflowTimers.removeValue(forKey: workflowId)
+            mutate(self.model)
+            self.updateWindowVisibility()
+        }
     }
 
     private func cancelTimer(for workflowId: String) {

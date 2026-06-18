@@ -125,6 +125,16 @@ struct NotchFlowTestRunner {
             try expect(decoded.progress == nil, "missing progress must decode as nil")
         }
 
+        run("inbox codec decodes fractional-second iso8601 timestamps", failures: &failures) {
+            let json = """
+            {"message":"读取中","status":"running","taskName":"订单同步","updatedAt":"2026-06-16T04:00:00.123Z","workflowId":"orders"}
+            """
+            let decoded = try WorkflowEventCodec.decode(Data(json.utf8))
+
+            try expectEqual(decoded.workflowId, "orders")
+            try expectEqual(Int(decoded.updatedAt.timeIntervalSince1970), 1_781_582_400)
+        }
+
         run("live paths expose inbox dir and lock file under app support", failures: &failures) {
             let paths = Paths.live
 
