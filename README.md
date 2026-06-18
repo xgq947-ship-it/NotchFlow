@@ -1,6 +1,6 @@
 # NotchFlow
 
-NotchFlow 是独立 macOS 菜单栏 App，用 `notchflow://` URL Scheme 接收 workflow 状态事件，并在屏幕顶部显示刘海融合风格状态面板。
+NotchFlow 是独立 macOS 菜单栏 App，用文件 inbox 接收 workflow 状态事件，并在屏幕顶部显示刘海融合风格状态面板。`notchflow://` URL Scheme 仅保留为手动调试入口。
 
 ## 运行
 
@@ -18,9 +18,11 @@ NotchFlow 是独立 macOS 菜单栏 App，用 `notchflow://` URL Scheme 接收 w
 
 脚本会构建 SwiftPM target，生成项目根目录下的 `NotchFlow.app`，注册 `notchflow://` URL Scheme，并以前台 app bundle 方式启动。App 使用 `.accessory`，不会显示在 Dock。
 
-App 只负责接收和显示 `notchflow://` 事件，不接管任何业务项目，也不会写 `launchctl setenv`。后续任何 workflow 系统要接入，只需要按下面的 URL Scheme 发事件。
+App 只负责接收和显示 workflow 状态事件，不接管任何业务项目，也不会写 `launchctl setenv`。后续任何 workflow 系统要接入，优先使用文件 inbox；完整接口规范见 [docs/interface_spec.md](docs/interface_spec.md)。
 
 ## 手动触发
+
+以下 URL Scheme 只用于手动调试。后台 workflow 主链路应使用文件 inbox。
 
 ```bash
 open -g "notchflow://workflow/start?workflow_id=test&task_name=猫超资金表&message=开始执行&status=running"
