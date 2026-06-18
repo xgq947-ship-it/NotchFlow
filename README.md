@@ -4,6 +4,8 @@ NotchFlow 是独立 macOS 菜单栏 App，用文件 inbox 接收 workflow 状态
 
 ## 运行
 
+第一版安装包可用 `script/package_dmg.sh` 生成，产物为 `dist/NotchFlow-1.0.0.dmg`。发布流程见 [docs/release.md](docs/release.md)。
+
 双击启动：
 
 ```text
@@ -57,6 +59,12 @@ python3 python/example_trigger.py
 - **macOS launchd 服务**：合并 `launchctl list`（取实时 PID/状态）与 `~/Library/LaunchAgents`、`/Library/LaunchAgents`、`/Library/LaunchDaemons` 下的 plist，按调度自动分到「基础设施 / 每日定时 / 每周·每月」三组。
 
 截图里的中文说明（如「代理客户端」）在 plist 里并不存在，是 `NotchFlow/CuratedAutomationCatalog.swift` 里维护的内置说明表，叠加到实时解析结果上；未收录的服务按 Label 显示、无说明。
+
+## 关于与启动项
+
+菜单栏点「关于 NotchFlow」可查看版本、接口版本、App 路径、inbox 路径、活性锁路径和当前监听状态。
+
+「开机自动启动」使用 macOS 原生登录项，只控制 NotchFlow App 自身是否随登录启动；不会写 `launchctl setenv`，也不会改变任何 workflow 或 launchd 定时任务的环境变量。
 
 ## 开发验证
 

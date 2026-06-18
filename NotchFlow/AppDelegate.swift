@@ -8,11 +8,35 @@ final class AppServices {
 
     let paths = Paths.live
     let model = NotchStatusModel()
+    lazy var launchAtLoginController = LaunchAtLoginController()
     lazy var windowController = NotchWindowController(model: model)
     lazy var automationWindowController = AutomationListWindowController()
     lazy var ingestor = EventIngestor(model: model, windowController: windowController)
     lazy var urlHandler = URLSchemeHandler(ingestor: ingestor)
     lazy var inboxWatcher = InboxWatcher(inboxDir: paths.inboxDir, ingestor: ingestor)
+    lazy var diagnosticsWindowController = DiagnosticsWindowController { [weak self] in
+        guard let self else {
+            return DiagnosticsSnapshot(
+                version: ReleaseInfo.version,
+                build: ReleaseInfo.build,
+                interfaceVersion: ReleaseInfo.interfaceVersion,
+                appPath: Bundle.main.bundlePath,
+                paths: Paths.live,
+                isInboxListening: false,
+                launchAtLoginEnabled: false
+            )
+        }
+        self.launchAtLoginController.refresh()
+        return DiagnosticsSnapshot(
+            version: ReleaseInfo.version,
+            build: ReleaseInfo.build,
+            interfaceVersion: ReleaseInfo.interfaceVersion,
+            appPath: Bundle.main.bundlePath,
+            paths: self.paths,
+            isInboxListening: self.inboxWatcher.isRunning,
+            launchAtLoginEnabled: self.launchAtLoginController.isEnabled
+        )
+    }
     private let liveLock = LiveLock()
 
     private init() {}

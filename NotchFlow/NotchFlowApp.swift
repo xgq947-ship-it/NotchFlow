@@ -1,3 +1,4 @@
+import NotchFlowCore
 import SwiftUI
 
 @main
@@ -8,12 +9,17 @@ struct NotchFlowApp: App {
 
     var body: some Scene {
         MenuBarExtra("NotchFlow", systemImage: "capsule.tophalf.filled") {
-            MenuBarContent(model: services.model)
+            MenuBarContent(
+                model: services.model,
+                launchAtLoginController: services.launchAtLoginController
+            )
         }
         Settings {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NotchFlow")
                     .font(.title2.weight(.semibold))
+                Text("版本 \(ReleaseInfo.version) (\(ReleaseInfo.build))")
+                    .foregroundStyle(.secondary)
                 Text("App 运行时自动监听 workflow 状态并显示；关闭后停止监听、workflow 也不再上报。")
                     .foregroundStyle(.secondary)
             }

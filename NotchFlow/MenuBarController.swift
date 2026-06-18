@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MenuBarContent: View {
     @ObservedObject var model: NotchStatusModel
+    @ObservedObject var launchAtLoginController: LaunchAtLoginController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -38,6 +39,23 @@ struct MenuBarContent: View {
             Divider()
             Button("自动化列表") {
                 AppServices.shared.automationWindowController.show()
+            }
+            Button("关于 NotchFlow") {
+                AppServices.shared.diagnosticsWindowController.show()
+            }
+            Toggle("开机自动启动", isOn: Binding(
+                get: {
+                    launchAtLoginController.isEnabled
+                },
+                set: { isEnabled in
+                    launchAtLoginController.setEnabled(isEnabled)
+                }
+            ))
+            if let error = launchAtLoginController.lastError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
             }
             Divider()
             Button("退出") {

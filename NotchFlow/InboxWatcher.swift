@@ -11,6 +11,10 @@ final class InboxWatcher {
     private let interval: TimeInterval
     private var task: Task<Void, Never>?
 
+    var isRunning: Bool {
+        task != nil
+    }
+
     init(inboxDir: URL, ingestor: EventIngestor, interval: TimeInterval = 0.5) {
         self.inboxDir = inboxDir
         self.ingestor = ingestor

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Paths {
+public struct Paths: Equatable {
     public let appSupportDir: URL
     public let statusJSON: URL
     public let historyJSON: URL

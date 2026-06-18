@@ -133,6 +133,53 @@ struct NotchFlowTestRunner {
             try expectEqual(paths.inboxDir.deletingLastPathComponent().path, paths.appSupportDir.path)
         }
 
+        run("release info exposes first packaged version", failures: &failures) {
+            try expectEqual(ReleaseInfo.version, "1.0.0")
+            try expectEqual(ReleaseInfo.build, "100")
+            try expectEqual(ReleaseInfo.interfaceVersion, "1")
+        }
+
+        run("diagnostics snapshot exposes app and NotchFlow paths", failures: &failures) {
+            let paths = temporaryPaths()
+            let snapshot = DiagnosticsSnapshot(
+                version: "1.0.0",
+                build: "100",
+                interfaceVersion: "1",
+                appPath: "/Applications/NotchFlow.app",
+                paths: paths,
+                isInboxListening: true,
+                launchAtLoginEnabled: false
+            )
+
+            try expectEqual(snapshot.versionLine, "版本号：1.0.0")
+            try expectEqual(snapshot.buildLine, "Build：100")
+            try expectEqual(snapshot.interfaceLine, "接口版本：1")
+            try expectEqual(snapshot.appPathLine, "App 路径：/Applications/NotchFlow.app")
+            try expect(snapshot.inboxPathLine.hasSuffix("/inbox"), "expected inbox path line")
+            try expect(snapshot.lockPathLine.hasSuffix("/runtime.lock"), "expected lock path line")
+            try expectEqual(snapshot.listenerLine, "inbox 监听：运行中")
+            try expectEqual(snapshot.launchAtLoginLine, "开机自动启动：关闭")
+        }
+
+        run("package script declares dmg release contract", failures: &failures) {
+            let script = try String(contentsOfFile: "script/package_dmg.sh", encoding: .utf8)
+
+            try expect(script.contains("APP_VERSION=\"1.0.0\""), "package script must declare version")
+            try expect(script.contains("CFBundleShortVersionString"), "package script must write short version")
+            try expect(script.contains("CFBundleVersion"), "package script must write build number")
+            try expect(script.contains("hdiutil create"), "package script must create a DMG")
+            try expect(script.contains("codesign"), "package script must sign the app bundle")
+            try expect(script.contains("/Applications"), "package script must add Applications shortcut")
+        }
+
+        run("release guide documents the first dmg flow", failures: &failures) {
+            let guide = try String(contentsOfFile: "docs/release.md", encoding: .utf8)
+
+            try expect(guide.contains("NotchFlow-1.0.0.dmg"), "release guide must mention first DMG")
+            try expect(guide.contains("swift run NotchFlowTestRunner"), "release guide must require test runner")
+            try expect(guide.contains("script/package_dmg.sh"), "release guide must point to package script")
+        }
+
         run("build script does not force a new app instance", failures: &failures) {
             let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
 
