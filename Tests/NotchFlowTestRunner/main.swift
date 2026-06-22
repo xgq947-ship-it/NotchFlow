@@ -476,6 +476,59 @@ struct NotchFlowTestRunner {
             try expectEqual(jobs[0].noAgent, true)
         }
 
+        run("parses workflow frontmatter into a catalog definition", failures: &failures) {
+            let md = """
+            ---
+            type: workflow
+            status: active
+            updated: 2026-06-18
+            workflow_id: revenue_query
+            cn_name: "营业额查询"
+            platform: jst
+            hermes_auto: true
+            run_cmd: "python3 run.py workflow revenue_query"
+            triggers: ["营业额查询", "今日营业额"]
+            ---
+
+            # 营业额查询
+            """
+            let definition = WorkflowCatalogParser.parseFrontmatter(md)
+
+            try expect(definition != nil, "expected a parsed workflow definition")
+            try expectEqual(definition?.workflowID, "revenue_query")
+            try expectEqual(definition?.name, "营业额查询")
+            try expectEqual(definition?.platform, "jst")
+            try expectEqual(definition?.hermesAuto, true)
+            try expectEqual(definition?.runCommand, "python3 run.py workflow revenue_query")
+            try expectEqual(WorkflowCatalogParser.platformLabel("local/jst"), "本地/聚水潭")
+            try expectEqual(WorkflowCatalogParser.automationStatus(for: "active"), .available)
+        }
+
+        run("skips non-workflow knowledge base documents", failures: &failures) {
+            let md = """
+            ---
+            type: overview
+            status: active
+            ---
+            # 系统能力地图
+            """
+            try expect(WorkflowCatalogParser.parseFrontmatter(md) == nil, "overview docs must be skipped")
+        }
+
+        run("falls back to filename id when frontmatter omits workflow_id", failures: &failures) {
+            let md = """
+            ---
+            type: workflow
+            cn_name: "买家秀自动化"
+            platform: local
+            ---
+            """
+            let definition = WorkflowCatalogParser.parseFrontmatter(md, fallbackID: "buyer_show")
+
+            try expectEqual(definition?.workflowID, "buyer_show")
+            try expectEqual(definition?.hermesAuto, false)
+        }
+
         run("automation probe passes items through on success", failures: &failures) {
             let item = AutomationItem(
                 id: "launchd:com.example.daemon",

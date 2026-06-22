@@ -48,14 +48,37 @@ final class AutomationListViewModel: ObservableObject {
         domains.flatMap { $0.subgroups.flatMap(\.items) }
     }
 
-    var totalCount: Int { allItems.count }
+    /// Live runtime automations (launchd / cron) — excludes the read-only
+    /// workflow catalog so the status overview stays truthful.
+    var runtimeItems: [AutomationItem] {
+        allItems.filter { $0.category != .workflow }
+    }
+
+    var totalCount: Int { runtimeItems.count }
+
+    var workflowCount: Int {
+        allItems.filter { $0.category == .workflow }.count
+    }
+
+    /// Sidebar selection for the first non-empty workflow subgroup, if any.
+    var firstWorkflowSelection: AutomationSelection? {
+        for domain in domains {
+            guard let subgroup = domain.subgroups.first(where: {
+                !$0.items.isEmpty && $0.items.allSatisfy { $0.category == .workflow }
+            }) else {
+                continue
+            }
+            return .group("\(domain.title)/\(subgroup.title)")
+        }
+        return nil
+    }
 
     func count(of status: AutomationStatus) -> Int {
-        allItems.filter { $0.status == status }.count
+        runtimeItems.filter { $0.status == status }.count
     }
 
     var attentionItems: [AutomationItem] {
-        allItems.filter { $0.status == .error || $0.status == .paused }
+        runtimeItems.filter { $0.status == .error || $0.status == .paused }
     }
 
     func subgroup(id: String) -> (domain: AutomationDomain, subgroup: AutomationSubgroup)? {
@@ -68,7 +91,7 @@ final class AutomationListViewModel: ObservableObject {
     }
 
     func items(withStatus status: AutomationStatus) -> [AutomationItem] {
-        allItems.filter { $0.status == status }
+        runtimeItems.filter { $0.status == status }
     }
 
     func applySearch(_ items: [AutomationItem]) -> [AutomationItem] {
@@ -280,6 +303,15 @@ private struct OverviewDetail: View {
                             .onTapGesture { selection = .status(status) }
                         }
                     }
+                    if viewModel.workflowCount > 0, let target = viewModel.firstWorkflowSelection {
+                        StatCard(
+                            label: "Workflow",
+                            count: viewModel.workflowCount,
+                            color: AutomationStatus.available.accentColor,
+                            systemImage: "flowchart"
+                        )
+                        .onTapGesture { selection = target }
+                    }
                 }
 
                 let attention = viewModel.attentionItems
@@ -421,9 +453,17 @@ private struct AutomationRow: View {
     let item: AutomationItem
     @State private var hovering = false
 
+    private var rowIcon: String {
+        switch item.category {
+        case .hermesCron: return "clock.arrow.circlepath"
+        case .workflow: return "flowchart"
+        case .launchd: return "gearshape.2.fill"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.category == .hermesCron ? "clock.arrow.circlepath" : "gearshape.2.fill")
+            Image(systemName: rowIcon)
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
@@ -445,6 +485,16 @@ private struct AutomationRow: View {
             }
 
             Spacer(minLength: 8)
+
+            ForEach(item.tags, id: \.self) { tag in
+                Text(tag)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+            }
 
             if let schedule = item.schedule, !schedule.isEmpty {
                 Label(schedule, systemImage: "calendar.badge.clock")

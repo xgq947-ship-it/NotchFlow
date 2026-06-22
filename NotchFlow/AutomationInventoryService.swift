@@ -51,7 +51,8 @@ struct AutomationInventoryService {
         return AutomationSnapshot(
             domains: [
                 loadCron(readAt: readAt),
-                loadLaunchd(readAt: readAt)
+                loadLaunchd(readAt: readAt),
+                loadWorkflows(readAt: readAt)
             ],
             readAt: readAt
         )
@@ -136,6 +137,104 @@ struct AutomationInventoryService {
         case (true, false): return "所有定时任务均为脚本驱动（no_agent）。"
         default: return nil
         }
+    }
+
+    // MARK: - 运营 workflow（AI 知识库目录）
+
+    /// Workflow ids whose dir name encodes the platform grouping order.
+    private static let workflowPlatformOrder: [(key: String, title: String, image: String)] = [
+        ("tmcs", "猫超", "cart"),
+        ("jst", "聚水潭", "shippingbox"),
+        ("multi", "多平台", "arrow.triangle.2.circlepath"),
+        ("local", "本地", "internaldrive"),
+        ("all", "通用", "square.grid.2x2")
+    ]
+
+    /// Reads the AI 知识库 per-workflow markdown frontmatter into a read-only
+    /// catalog domain, grouped by platform. Never executes any workflow.
+    private func loadWorkflows(readAt: Date) -> AutomationDomain {
+        var notices: [AutomationNotice] = []
+        let dir = homeURL("Desktop/电商Brain-AI-Knowledge/01-工作流")
+
+        var definitions: [WorkflowDefinition] = []
+        if fileManager.fileExists(atPath: dir.path) {
+            do {
+                let contents = try fileManager.contentsOfDirectory(
+                    at: dir,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )
+                for url in contents where url.pathExtension == "md" {
+                    let fallbackID = url.deletingPathExtension().lastPathComponent
+                    let text = String(decoding: (try? Data(contentsOf: url)) ?? Data(), as: UTF8.self)
+                    if let definition = WorkflowCatalogParser.parseFrontmatter(text, fallbackID: fallbackID) {
+                        definitions.append(definition)
+                    }
+                }
+            } catch {
+                notices.append(AutomationNotice(
+                    text: "读取 \(dir.path) 失败：\(AutomationProbe.describe(error))",
+                    kind: .error
+                ))
+            }
+        } else {
+            notices.append(AutomationNotice(
+                text: "未发现 AI 知识库 workflow 目录（\(dir.path)）",
+                kind: .info
+            ))
+        }
+
+        let items = definitions.map { definition -> AutomationItem in
+            let platformLabel = WorkflowCatalogParser.platformLabel(definition.platform)
+            return AutomationItem(
+                id: "workflow:\(definition.workflowID)",
+                category: .workflow,
+                name: definition.name,
+                status: WorkflowCatalogParser.automationStatus(for: definition.status),
+                source: "AI 知识库",
+                detail: definition.workflowID,
+                schedule: nil,
+                readAt: readAt,
+                summary: nil,
+                tags: [platformLabel, definition.hermesAuto ? "可自动" : "需确认"]
+            )
+        }
+
+        // Bucket by primary platform, preserving a curated order; unknown
+        // platforms fall into "其他".
+        var byPlatform: [String: [AutomationItem]] = [:]
+        for (definition, item) in zip(definitions, items) {
+            byPlatform[WorkflowCatalogParser.primaryPlatform(definition.platform), default: []].append(item)
+        }
+
+        var subgroups: [AutomationSubgroup] = []
+        var consumed = Set<String>()
+        for entry in Self.workflowPlatformOrder {
+            guard let bucket = byPlatform[entry.key], !bucket.isEmpty else {
+                continue
+            }
+            consumed.insert(entry.key)
+            subgroups.append(AutomationSubgroup(
+                title: entry.title,
+                systemImage: entry.image,
+                items: bucket.sorted { $0.name < $1.name }
+            ))
+        }
+        let leftovers = byPlatform
+            .filter { !consumed.contains($0.key) }
+            .flatMap(\.value)
+            .sorted { $0.name < $1.name }
+        if !leftovers.isEmpty {
+            subgroups.append(AutomationSubgroup(title: "其他", systemImage: "square.grid.2x2", items: leftovers))
+        }
+
+        return AutomationDomain(
+            title: "运营 Workflow",
+            systemImage: "flowchart",
+            note: definitions.isEmpty ? nil : "来自 AI 知识库的只读 workflow 目录，共 \(definitions.count) 个。",
+            subgroups: subgroups,
+            notices: notices
+        )
     }
 
     // MARK: - launchd

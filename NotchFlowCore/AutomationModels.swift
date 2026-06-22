@@ -5,11 +5,14 @@ import SwiftUI
 public enum AutomationCategory: String, Codable, Equatable, Sendable {
     case launchd
     case hermesCron
+    /// 运营自动化 workflow 目录条目（只读，来自 AI 知识库 frontmatter）。
+    case workflow
 
     public var title: String {
         switch self {
         case .launchd: return "Launchd"
         case .hermesCron: return "HermesCron"
+        case .workflow: return "Workflow"
         }
     }
 }
@@ -26,6 +29,8 @@ public enum AutomationStatus: String, Codable, Equatable, Sendable {
     case paused
     /// Last run reported an error.
     case error
+    /// Catalog entry that is available to run on demand (not a live runtime state).
+    case available
     /// Status could not be determined.
     case unknown
 
@@ -36,6 +41,7 @@ public enum AutomationStatus: String, Codable, Equatable, Sendable {
         case .scheduled: return "启用"
         case .paused: return "已暂停"
         case .error: return "失败"
+        case .available: return "可用"
         case .unknown: return "未知"
         }
     }
@@ -48,6 +54,7 @@ public enum AutomationStatus: String, Codable, Equatable, Sendable {
         case .scheduled: return Color(red: 0.36, green: 0.65, blue: 0.98)
         case .paused: return Color(red: 1.0, green: 0.62, blue: 0.20)
         case .error: return Color(red: 0.95, green: 0.25, blue: 0.24)
+        case .available: return Color(red: 0.55, green: 0.55, blue: 0.95)
         case .unknown: return .secondary
         }
     }
@@ -59,6 +66,7 @@ public enum AutomationStatus: String, Codable, Equatable, Sendable {
         case .scheduled: return "clock.fill"
         case .paused: return "pause.fill"
         case .error: return "exclamationmark.triangle.fill"
+        case .available: return "circle.grid.cross"
         case .unknown: return "questionmark.circle"
         }
     }
@@ -79,6 +87,8 @@ public struct AutomationItem: Codable, Equatable, Identifiable, Sendable {
     public var schedule: String?
     /// Curated human description (e.g. "代理客户端"), when available.
     public var summary: String?
+    /// Short descriptive chips (e.g. 平台 / 是否可自动调用), rendered before the status badge.
+    public var tags: [String]
     /// When this snapshot was read.
     public var readAt: Date
 
@@ -91,7 +101,8 @@ public struct AutomationItem: Codable, Equatable, Identifiable, Sendable {
         detail: String,
         schedule: String?,
         readAt: Date,
-        summary: String? = nil
+        summary: String? = nil,
+        tags: [String] = []
     ) {
         self.id = id
         self.category = category
@@ -101,6 +112,7 @@ public struct AutomationItem: Codable, Equatable, Identifiable, Sendable {
         self.detail = detail
         self.schedule = schedule
         self.summary = summary
+        self.tags = tags
         self.readAt = readAt
     }
 }
