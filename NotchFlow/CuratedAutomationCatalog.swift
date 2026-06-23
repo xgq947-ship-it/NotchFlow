@@ -25,6 +25,7 @@ enum CuratedAutomationCatalog {
         "com.dasheng.cat-xp-workorder": Entry(displayName: "cat-xp-workorder", summary: "猫超 XP 工单监控"),
         "com.dasheng.jst-pickup-watch": Entry(displayName: "jst-pickup-watch", summary: "聚水潭揽收监控"),
         "com.dasheng.jst-pickup-watch-1730": Entry(displayName: "jst-pickup-watch-1730", summary: "聚水潭揽收监控（第二次）"),
+        "ai.hermes.massage-chair": Entry(displayName: "massage-chair", summary: "按摩椅订单自动备注（每日 8 点 / 17 点）"),
 
         // 每周 / 每月
         "com.dasheng.mac-monthly-cleanup": Entry(displayName: "mac-monthly-cleanup", summary: "Mac 月度清理"),
