@@ -1,6 +1,6 @@
 # NotchFlow
 
-NotchFlow 是独立 macOS 菜单栏 App，用文件 inbox 接收 workflow 状态事件，并在屏幕顶部显示刘海融合风格状态面板。`notchflow://` URL Scheme 仅保留为手动调试入口。
+NotchFlow 是独立 macOS 菜单栏 App，用文件 inbox 接收 workflow 状态事件，并在屏幕顶部显示刘海融合风格状态面板。App 也提供本机订阅到期记录窗口。`notchflow://` URL Scheme 仅保留为手动调试入口。
 
 ## 运行
 
@@ -20,7 +20,7 @@ NotchFlow 是独立 macOS 菜单栏 App，用文件 inbox 接收 workflow 状态
 
 脚本会构建 SwiftPM target，生成项目根目录下的 `NotchFlow.app`，注册 `notchflow://` URL Scheme，并以前台 app bundle 方式启动。App 使用 `.accessory`，不会显示在 Dock。
 
-App 只负责接收和显示 workflow 状态事件，不接管任何业务项目，也不会写 `launchctl setenv`。后续任何 workflow 系统要接入，优先使用文件 inbox；完整接口规范见 [docs/interface_spec.md](docs/interface_spec.md)。
+App 不接管任何业务项目，也不会写 `launchctl setenv`。后续任何 workflow 系统要接入，优先使用文件 inbox；完整接口规范见 [docs/interface_spec.md](docs/interface_spec.md)。
 
 ## 手动触发
 
@@ -59,6 +59,18 @@ python3 python/example_trigger.py
 - **macOS launchd 服务**：合并 `launchctl list`（取实时 PID/状态）与 `~/Library/LaunchAgents`、`/Library/LaunchAgents`、`/Library/LaunchDaemons` 下的 plist，按调度自动分到「基础设施 / 每日定时 / 每周·每月」三组。
 
 截图里的中文说明（如「代理客户端」）在 plist 里并不存在，是 `NotchFlow/CuratedAutomationCatalog.swift` 里维护的内置说明表，叠加到实时解析结果上；未收录的服务按 Label 显示、无说明。
+
+## 订阅记录
+
+菜单栏点「订阅记录」会打开独立窗口，用于登记软件、AI 工具、VPN 和会员服务的到期日期。支持新增、编辑、删除确认、搜索、状态筛选和排序；首页显示全部订阅、7 天内到期和已过期数量。
+
+剩余天数按本机日历日期自动计算。订阅数据只保存在本机 SQLite 数据库：
+
+```text
+~/Library/Application Support/NotchFlow/subscriptions.sqlite
+```
+
+第一版不包含通知、支出统计或导入导出。
 
 ## 关于与启动项
 

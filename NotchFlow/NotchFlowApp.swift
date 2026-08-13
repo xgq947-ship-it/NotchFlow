@@ -20,7 +20,7 @@ struct NotchFlowApp: App {
                     .font(.title2.weight(.semibold))
                 Text("版本 \(ReleaseInfo.version) (\(ReleaseInfo.build))")
                     .foregroundStyle(.secondary)
-                Text("App 运行时自动监听 workflow 状态并显示；关闭后停止监听、workflow 也不再上报。")
+                Text("显示 workflow 运行状态，并在本机保存订阅到期记录。关闭后会停止监听 workflow。")
                     .foregroundStyle(.secondary)
             }
             .padding(24)

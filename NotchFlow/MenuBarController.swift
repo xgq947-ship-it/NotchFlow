@@ -40,6 +40,9 @@ struct MenuBarContent: View {
             Button("自动化列表") {
                 AppServices.shared.automationWindowController.show()
             }
+            Button("订阅记录") {
+                AppServices.shared.subscriptionWindowController.show()
+            }
             Button("关于 NotchFlow") {
                 AppServices.shared.diagnosticsWindowController.show()
             }

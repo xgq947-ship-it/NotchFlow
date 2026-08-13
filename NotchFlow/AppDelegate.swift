@@ -11,6 +11,9 @@ final class AppServices {
     lazy var launchAtLoginController = LaunchAtLoginController()
     lazy var windowController = NotchWindowController(model: model)
     lazy var automationWindowController = AutomationListWindowController()
+    lazy var subscriptionWindowController = SubscriptionWindowController(
+        databaseURL: paths.subscriptionsDatabase
+    )
     lazy var ingestor = EventIngestor(model: model, windowController: windowController)
     lazy var urlHandler = URLSchemeHandler(ingestor: ingestor)
     lazy var inboxWatcher = InboxWatcher(inboxDir: paths.inboxDir, ingestor: ingestor)

@@ -140,7 +140,166 @@ struct NotchFlowTestRunner {
 
             try expect(paths.inboxDir.path.hasSuffix("NotchFlow/inbox"), "inbox must live under the app support dir")
             try expect(paths.lockFile.lastPathComponent == "runtime.lock", "lock file must be runtime.lock")
+            try expect(
+                paths.subscriptionsDatabase.path.hasSuffix("NotchFlow/subscriptions.sqlite"),
+                "subscription database must live under the app support dir"
+            )
             try expectEqual(paths.inboxDir.deletingLastPathComponent().path, paths.appSupportDir.path)
+        }
+
+        run("subscription dates use calendar days and exact status boundaries", failures: &failures) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+            let now = calendar.date(from: DateComponents(
+                calendar: calendar,
+                timeZone: calendar.timeZone,
+                year: 2026,
+                month: 8,
+                day: 14,
+                hour: 23,
+                minute: 58
+            ))!
+
+            let expectations: [(Int, SubscriptionStatus)] = [
+                (31, .normal),
+                (30, .upcoming),
+                (8, .upcoming),
+                (7, .warning),
+                (1, .warning),
+                (0, .dueToday),
+                (-1, .expired)
+            ]
+            for (offset, expectedStatus) in expectations {
+                let expiry = calendar.date(byAdding: .day, value: offset, to: now)!
+                let subscriptionDate = SubscriptionDate(date: expiry, calendar: calendar)
+                try expectEqual(subscriptionDate.daysRemaining(from: now, calendar: calendar), offset)
+                try expectEqual(SubscriptionStatus.resolve(daysRemaining: offset), expectedStatus)
+            }
+
+            try expectEqual(SubscriptionStatus.remainingText(daysRemaining: 18), "还有 18 天到期")
+            try expectEqual(SubscriptionStatus.remainingText(daysRemaining: 0), "今天到期")
+            try expectEqual(SubscriptionStatus.remainingText(daysRemaining: -5), "已过期 5 天")
+            try expect(SubscriptionDate(iso8601: "2026-02-30") == nil, "invalid local date must be rejected")
+        }
+
+        run("subscription query combines search filters sorting and statistics", failures: &failures) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            let now = calendar.date(from: DateComponents(year: 2026, month: 8, day: 14, hour: 12))!
+
+            func record(
+                id: String,
+                name: String,
+                account: String? = nil,
+                notes: String? = nil,
+                days: Int,
+                autoRenew: Bool = false,
+                createdAt: TimeInterval
+            ) -> SubscriptionRecord {
+                let expiry = calendar.date(byAdding: .day, value: days, to: now)!
+                return SubscriptionRecord(
+                    id: UUID(uuidString: id)!,
+                    name: name,
+                    account: account,
+                    expiryDate: SubscriptionDate(date: expiry, calendar: calendar),
+                    isAutoRenew: autoRenew,
+                    notes: notes,
+                    createdAt: Date(timeIntervalSince1970: createdAt),
+                    updatedAt: Date(timeIntervalSince1970: createdAt)
+                )
+            }
+
+            let records = [
+                record(id: "00000000-0000-0000-0000-000000000001", name: "Old VPN", days: -4, createdAt: 1),
+                record(id: "00000000-0000-0000-0000-000000000002", name: "Claude", account: "team@example.com", days: 3, autoRenew: true, createdAt: 2),
+                record(id: "00000000-0000-0000-0000-000000000003", name: "Notion", notes: "Claude 项目资料", days: 10, createdAt: 3),
+                record(id: "00000000-0000-0000-0000-000000000004", name: "Dropbox", days: 40, createdAt: 4)
+            ]
+
+            let upcoming = SubscriptionQuery.apply(
+                records: records,
+                searchText: "",
+                filter: .upcoming,
+                sort: .expiryDate,
+                now: now,
+                calendar: calendar
+            )
+            try expectEqual(upcoming.map(\.name), ["Claude", "Notion"])
+
+            let searched = SubscriptionQuery.apply(
+                records: records,
+                searchText: "Claude",
+                filter: .all,
+                sort: .name,
+                now: now,
+                calendar: calendar
+            )
+            try expectEqual(searched.map(\.name), ["Claude", "Notion"])
+
+            let autoRenew = SubscriptionQuery.apply(
+                records: records,
+                searchText: "team@example.com",
+                filter: .autoRenew,
+                sort: .createdAt,
+                now: now,
+                calendar: calendar
+            )
+            try expectEqual(autoRenew.map(\.name), ["Claude"])
+
+            let statistics = SubscriptionQuery.statistics(records: records, now: now, calendar: calendar)
+            try expectEqual(statistics, SubscriptionStatistics(total: 4, dueWithinSevenDays: 1, expired: 1))
+        }
+
+        run("subscription database persists create update and delete across reopen", failures: &failures) {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("NotchFlowSubscriptionTests-\(UUID().uuidString)", isDirectory: true)
+            let databaseURL = directory.appendingPathComponent("subscriptions.sqlite")
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            let id = UUID()
+            let original = SubscriptionRecord(
+                id: id,
+                name: "Mullvad VPN",
+                account: "vpn@example.com",
+                plan: "Standard",
+                price: Decimal(string: "5.50"),
+                currency: "EUR",
+                startDate: SubscriptionDate(year: 2026, month: 8, day: 1),
+                expiryDate: SubscriptionDate(year: 2026, month: 9, day: 1),
+                cycle: .monthly,
+                isAutoRenew: true,
+                notes: "个人 VPN",
+                createdAt: date(1_700_000_000),
+                updatedAt: date(1_700_000_000)
+            )
+
+            do {
+                let database = try SubscriptionDatabase(url: databaseURL)
+                try database.save(original)
+                try expectEqual(try database.fetchAll().map(\.id), [id])
+            }
+
+            do {
+                let reopened = try SubscriptionDatabase(url: databaseURL)
+                var loaded = try reopened.fetchAll()
+                try expectEqual(loaded.count, 1)
+                try expectEqual(loaded[0].name, "Mullvad VPN")
+                try expectEqual(loaded[0].price, Decimal(string: "5.5"))
+                try expectEqual(loaded[0].expiryDate.iso8601, "2026-09-01")
+                try expectEqual(loaded[0].isAutoRenew, true)
+
+                loaded[0].plan = "Pro"
+                loaded[0].updatedAt = date(1_700_000_100)
+                try reopened.save(loaded[0])
+
+                let updated = try reopened.fetchAll()
+                try expectEqual(updated[0].plan, "Pro")
+                try expectEqual(updated[0].createdAt, original.createdAt)
+                try expectEqual(updated[0].updatedAt, date(1_700_000_100))
+
+                try reopened.delete(id: id)
+                try expect((try reopened.fetchAll()).isEmpty, "deleted subscription must not remain")
+            }
         }
 
         run("release info exposes first packaged version", failures: &failures) {

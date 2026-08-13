@@ -21,6 +21,11 @@ public struct Paths: Equatable {
         appSupportDir.appendingPathComponent("runtime.lock")
     }
 
+    /// 本地订阅记录数据库。该文件不参与 workflow 状态上报。
+    public var subscriptionsDatabase: URL {
+        appSupportDir.appendingPathComponent("subscriptions.sqlite")
+    }
+
     public static var live: Paths {
         let base = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)

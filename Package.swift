@@ -14,7 +14,10 @@ let package = Package(
     targets: [
         .target(
             name: "NotchFlowCore",
-            path: "NotchFlowCore"
+            path: "NotchFlowCore",
+            linkerSettings: [
+                .linkedLibrary("sqlite3")
+            ]
         ),
         .executableTarget(
             name: "NotchFlow",
