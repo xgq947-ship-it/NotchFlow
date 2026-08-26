@@ -71,6 +71,9 @@ cat >"$INFO_PLIST" <<PLIST
 </plist>
 PLIST
 
+/usr/bin/codesign --force --deep --sign - "$APP_BUNDLE"
+/usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
+
 unregister_legacy_apps() {
   for legacy_bundle in "${LEGACY_APP_BUNDLES[@]}"; do
     if [[ -d "$legacy_bundle" ]]; then

@@ -8,7 +8,11 @@ struct NotchFlowApp: App {
     private let services = AppServices.shared
 
     var body: some Scene {
-        MenuBarExtra("NotchFlow", systemImage: "capsule.tophalf.filled") {
+        MenuBarExtra(
+            "NotchFlow",
+            systemImage: "capsule.tophalf.filled",
+            isInserted: .constant(true)
+        ) {
             MenuBarContent(
                 model: services.model,
                 launchAtLoginController: services.launchAtLoginController

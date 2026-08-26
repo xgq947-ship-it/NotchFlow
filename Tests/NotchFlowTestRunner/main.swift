@@ -355,6 +355,19 @@ struct NotchFlowTestRunner {
             try expect(!script.contains("open -n"), "script must not use open -n")
         }
 
+        run("build script signs the generated app bundle", failures: &failures) {
+            let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
+
+            try expect(
+                script.contains("codesign --force --deep --sign - \"$APP_BUNDLE\""),
+                "build script must ad-hoc sign the complete app bundle"
+            )
+            try expect(
+                script.contains("codesign --verify --deep --strict \"$APP_BUNDLE\""),
+                "build script must verify the generated app bundle signature"
+            )
+        }
+
         run("build script refreshes LaunchServices URL registration", failures: &failures) {
             let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
 
@@ -377,6 +390,28 @@ struct NotchFlowTestRunner {
             try expect(!appDelegate.contains("EnvironmentController"), "app must not enable NotchFlow by launchctl side effect")
             try expect(!(environmentController ?? "").contains("launchctl"), "app must not call launchctl setenv/unsetenv")
             try expect(!(environmentController ?? "").contains("NOTCHFLOW_ENABLED"), "app must not own the workflow opt-in variable")
+        }
+
+        run("app keeps its menu item inserted and reopens the automation window", failures: &failures) {
+            let app = try String(contentsOfFile: "NotchFlow/NotchFlowApp.swift", encoding: .utf8)
+            let appDelegate = try String(contentsOfFile: "NotchFlow/AppDelegate.swift", encoding: .utf8)
+
+            try expect(
+                app.contains("isInserted: .constant(true)"),
+                "macOS must not remove the app's only menu-bar scene"
+            )
+            try expect(
+                appDelegate.contains("applicationOpenUntitledFile"),
+                "initial Finder launch must open the automation window"
+            )
+            try expect(
+                appDelegate.contains("applicationShouldHandleReopen"),
+                "double-clicking a running app must reopen the automation window"
+            )
+            try expect(
+                appDelegate.contains("services.automationWindowController.show()"),
+                "Finder launch and reopen events must show the existing automation window"
+            )
         }
 
         run("parses launch agent plist core fields", failures: &failures) {
@@ -660,6 +695,7 @@ struct NotchFlowTestRunner {
             try expectEqual(definition?.hermesAuto, true)
             try expectEqual(definition?.runCommand, "python3 run.py workflow revenue_query")
             try expectEqual(WorkflowCatalogParser.platformLabel("local/jst"), "本地/聚水潭")
+            try expectEqual(WorkflowCatalogParser.platformLabel("jd/pdd"), "京东/拼多多")
             try expectEqual(WorkflowCatalogParser.automationStatus(for: "active"), .available)
         }
 

@@ -7,7 +7,7 @@ public struct WorkflowDefinition: Equatable, Sendable {
     public var workflowID: String
     /// 中文展示名（cn_name），缺失时回退到 workflowID。
     public var name: String
-    /// 平台标识，如 `tmcs` / `jst` / `local` / `multi` / `all`，可为复合 `local/jst`。
+    /// 平台标识，如 `tmcs` / `jst` / `jd` / `pdd` / `local` / `multi` / `all`，可为复合 `local/jst`。
     public var platform: String
     /// frontmatter `status`，通常为 `active`。
     public var status: String
@@ -83,6 +83,8 @@ public enum WorkflowCatalogParser {
                 switch segment.trimmingCharacters(in: .whitespaces).lowercased() {
                 case "tmcs": return "猫超"
                 case "jst": return "聚水潭"
+                case "jd": return "京东"
+                case "pdd": return "拼多多"
                 case "local": return "本地"
                 case "nas": return "网盘"
                 case "multi": return "多平台"

@@ -142,12 +142,14 @@ struct AutomationInventoryService {
     // MARK: - 运营 workflow（AI 知识库目录）
 
     /// Workflow ids whose dir name encodes the platform grouping order.
-    private static let workflowPlatformOrder: [(key: String, title: String, image: String)] = [
-        ("tmcs", "猫超", "cart"),
-        ("jst", "聚水潭", "shippingbox"),
-        ("multi", "多平台", "arrow.triangle.2.circlepath"),
-        ("local", "本地", "internaldrive"),
-        ("all", "通用", "square.grid.2x2")
+    private static let workflowPlatformOrder: [(key: String, image: String)] = [
+        ("tmcs", "cart"),
+        ("jst", "shippingbox"),
+        ("jd", "bag"),
+        ("pdd", "tag"),
+        ("multi", "arrow.triangle.2.circlepath"),
+        ("local", "internaldrive"),
+        ("all", "square.grid.2x2")
     ]
 
     /// Reads the AI 知识库 per-workflow markdown frontmatter into a read-only
@@ -215,7 +217,7 @@ struct AutomationInventoryService {
             }
             consumed.insert(entry.key)
             subgroups.append(AutomationSubgroup(
-                title: entry.title,
+                title: WorkflowCatalogParser.platformLabel(entry.key),
                 systemImage: entry.image,
                 items: bucket.sorted { $0.name < $1.name }
             ))

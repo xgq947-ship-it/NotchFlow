@@ -93,6 +93,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.start()
     }
 
+    func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        services.automationWindowController.show()
+        return true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            services.automationWindowController.show()
+        }
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         services.stop()
         NSAppleEventManager.shared().removeEventHandler(
