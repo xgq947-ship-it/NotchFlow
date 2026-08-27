@@ -334,6 +334,10 @@ struct NotchFlowTestRunner {
             let script = try String(contentsOfFile: "script/package_dmg.sh", encoding: .utf8)
 
             try expect(script.contains("APP_VERSION=\"1.0.0\""), "package script must declare version")
+            try expect(
+                script.contains("BUNDLE_ID=\"com.dasheng.NotchFlow.v2\""),
+                "packaged app must use the repaired v2 menu-bar identity"
+            )
             try expect(script.contains("CFBundleShortVersionString"), "package script must write short version")
             try expect(script.contains("CFBundleVersion"), "package script must write build number")
             try expect(script.contains("hdiutil create"), "package script must create a DMG")
@@ -371,8 +375,16 @@ struct NotchFlowTestRunner {
         run("build script refreshes LaunchServices URL registration", failures: &failures) {
             let script = try String(contentsOfFile: "script/build_and_run.sh", encoding: .utf8)
 
+            try expect(
+                script.contains("BUNDLE_ID=\"com.dasheng.NotchFlow.v2\""),
+                "development app must use the repaired v2 menu-bar identity"
+            )
             try expect(script.contains("lsregister"), "script must refresh LaunchServices after generating Info.plist")
             try expect(script.contains("-f \"$APP_BUNDLE\""), "script must force-register the generated app bundle")
+            try expect(
+                script.contains("-u \"$APP_BUNDLE\""),
+                "build script must unregister the previous identity before replacing the app"
+            )
         }
 
         run("build script unregisters legacy dist app bundle", failures: &failures) {
@@ -394,15 +406,27 @@ struct NotchFlowTestRunner {
 
         run("app keeps its menu item inserted and reopens the automation window", failures: &failures) {
             let appDelegate = try String(contentsOfFile: "NotchFlow/AppDelegate.swift", encoding: .utf8)
+            let statusItemController = try String(
+                contentsOfFile: "NotchFlow/StatusItemController.swift",
+                encoding: .utf8
+            )
 
-            // SwiftUI's `MenuBarExtra` (even with `isInserted: .constant(true)`)
-            // does not reliably insert its status item for this ad-hoc signed,
-            // SwiftPM-built app: the process runs but no icon ever appears. The
-            // menu bar icon is now owned by an AppKit `NSStatusItem`
-            // (StatusItemController), installed explicitly during startup.
             try expect(
                 appDelegate.contains("statusItemController.install()"),
-                "app must install its AppKit status item on launch so the menu-bar icon always appears"
+                "app must install its status item during launch"
+            )
+            try expect(
+                statusItemController.contains("let autosaveName = \"NotchFlowMainStatusItem\""),
+                "status item must use a stable identity instead of the conflicting Item-0 record"
+            )
+            try expect(
+                statusItemController.contains("NSStatusItem Preferred Position"),
+                "status item must seed a visible menu-bar position on macOS 26"
+            )
+            try expect(
+                statusItemController.contains("item.menu = menu")
+                    && statusItemController.contains("func menuNeedsUpdate"),
+                "status item must use a native menu instead of a glass-styled SwiftUI popover"
             )
             try expect(
                 appDelegate.contains("applicationOpenUntitledFile"),

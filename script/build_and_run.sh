@@ -3,7 +3,7 @@ set -euo pipefail
 
 MODE="${1:-run}"
 APP_NAME="NotchFlow"
-BUNDLE_ID="com.dasheng.NotchFlow"
+BUNDLE_ID="com.dasheng.NotchFlow.v2"
 APP_VERSION="1.0.0"
 APP_BUILD="100"
 MIN_SYSTEM_VERSION="13.0"
@@ -26,6 +26,13 @@ LEGACY_APP_BUNDLES=(
 )
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+
+# Unregister the bundle currently occupying the development path before it is
+# replaced. This also retires the old com.dasheng.NotchFlow identity during the
+# v2 menu-bar migration instead of leaving a stale LaunchServices record.
+if [[ -d "$APP_BUNDLE" && -x "$LSREGISTER" ]]; then
+  "$LSREGISTER" -u "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
 
 swift build --product "$APP_NAME"
 BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"

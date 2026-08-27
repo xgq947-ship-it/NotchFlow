@@ -1,22 +1,19 @@
 import AppKit
 import NotchFlowCore
-import SwiftUI
 
-/// Owns the menu bar icon directly via an AppKit `NSStatusItem`, installed from
-/// `AppDelegate.applicationDidFinishLaunching`, rather than SwiftUI's
-/// `MenuBarExtra`. A `MenuBarExtra` is the SwiftUI-idiomatic way to do this, but
-/// an explicit `NSStatusItem` keeps full control over the icon and its popover
-/// and does not depend on SwiftUI scene wiring.
+/// Owns the menu-bar entry with a stable AppKit identity. The explicit
+/// `autosaveName` prevents this item from sharing SwiftUI's generic `Item-0`
+/// visibility record, which can leave the item permanently hidden.
 @MainActor
-final class StatusItemController {
+final class StatusItemController: NSObject, NSMenuDelegate {
     private let model: NotchStatusModel
     private let launchAtLoginController: LaunchAtLoginController
     private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
 
     init(model: NotchStatusModel, launchAtLoginController: LaunchAtLoginController) {
         self.model = model
         self.launchAtLoginController = launchAtLoginController
+        super.init()
     }
 
     func install() {
@@ -24,36 +21,108 @@ final class StatusItemController {
             return
         }
 
+        let autosaveName = "NotchFlowMainStatusItem"
+        let preferredPositionKey = "NSStatusItem Preferred Position \(autosaveName)"
+        if UserDefaults.standard.object(forKey: preferredPositionKey) == nil {
+            // macOS 26 can otherwise host a newly named status item underneath
+            // the rightmost clock region, making a valid item invisible.
+            UserDefaults.standard.set(250, forKey: preferredPositionKey)
+        }
+
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = autosaveName
+        item.isVisible = true
+
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "capsule.tophalf.filled", accessibilityDescription: "NotchFlow")
+            let image = NSImage(
+                systemSymbolName: "n.circle.fill",
+                accessibilityDescription: "NotchFlow"
+            )
             image?.isTemplate = true
             button.image = image
-            button.target = self
-            button.action = #selector(togglePopover(_:))
         }
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
         statusItem = item
-
-        let hostingController = NSHostingController(
-            rootView: MenuBarContent(model: model, launchAtLoginController: launchAtLoginController)
-        )
-        hostingController.sizingOptions = [.preferredContentSize]
-
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = hostingController
-        self.popover = popover
     }
 
-    @objc private func togglePopover(_ sender: Any?) {
-        guard let button = statusItem?.button, let popover else {
-            return
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if !model.activeItems.isEmpty {
+            addDisabledItem("NotchFlow", to: menu)
+            for workflow in model.visibleItems(limit: 5) {
+                addDisabledItem("\(workflow.taskName)  \(workflow.status.label)", to: menu)
+            }
+            let overflowCount = model.overflowCount(limit: 5)
+            if overflowCount > 0 {
+                addDisabledItem("+\(overflowCount) 个 workflow", to: menu)
+            }
+            menu.addItem(.separator())
         }
-        if popover.isShown {
-            popover.performClose(sender)
-        } else {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+
+        addActionItem("显示", action: #selector(showNotch), to: menu)
+        addActionItem("收起", action: #selector(hideNotch), to: menu)
+        menu.addItem(.separator())
+        addActionItem("自动化列表", action: #selector(showAutomationList), to: menu)
+        addActionItem("订阅记录", action: #selector(showSubscriptions), to: menu)
+        addActionItem("关于 NotchFlow", action: #selector(showDiagnostics), to: menu)
+
+        launchAtLoginController.refresh()
+        let launchItem = addActionItem(
+            "开机自动启动",
+            action: #selector(toggleLaunchAtLogin),
+            to: menu
+        )
+        launchItem.state = launchAtLoginController.isEnabled ? .on : .off
+        if let error = launchAtLoginController.lastError {
+            addDisabledItem(error, to: menu)
         }
+
+        menu.addItem(.separator())
+        addActionItem("退出", action: #selector(quit), to: menu)
+    }
+
+    @discardableResult
+    private func addActionItem(_ title: String, action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return item
+    }
+
+    private func addDisabledItem(_ title: String, to menu: NSMenu) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        menu.addItem(item)
+    }
+
+    @objc private func showNotch() {
+        AppServices.shared.windowController.show()
+    }
+
+    @objc private func hideNotch() {
+        AppServices.shared.windowController.hide()
+    }
+
+    @objc private func showAutomationList() {
+        AppServices.shared.automationWindowController.show()
+    }
+
+    @objc private func showSubscriptions() {
+        AppServices.shared.subscriptionWindowController.show()
+    }
+
+    @objc private func showDiagnostics() {
+        AppServices.shared.diagnosticsWindowController.show()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        launchAtLoginController.setEnabled(!launchAtLoginController.isEnabled)
+    }
+
+    @objc private func quit() {
+        NSApp.terminate(nil)
     }
 }

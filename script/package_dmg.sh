@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="NotchFlow"
-BUNDLE_ID="com.dasheng.NotchFlow"
+BUNDLE_ID="com.dasheng.NotchFlow.v2"
 APP_VERSION="1.0.0"
 APP_BUILD="100"
 MIN_SYSTEM_VERSION="13.0"
@@ -80,7 +80,7 @@ rm -f "$DMG_PATH"
 
 # Remove the staging bundle now that the dmg is built. Leaving a second signed
 # NotchFlow.app on disk lets LaunchServices resolve two paths to the same
-# bundle id (com.dasheng.NotchFlow), which corrupts the app's menu-bar identity
+# bundle id (com.dasheng.NotchFlow.v2), which corrupts the app's menu-bar identity
 # and stops the status-bar icon from drawing.
 rm -rf "$STAGING_DIR"
 
