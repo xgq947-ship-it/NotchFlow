@@ -27,6 +27,13 @@ final class AutomationListWindowController {
         )
         window.title = "NotchFlow · 自动化列表"
         window.isReleasedWhenClosed = false
+        // `AutomationListView` uses `NavigationSplitView` + `.toolbar`. Without a
+        // real toolbar attached to this manually-created window, SwiftUI has
+        // nowhere to place the sidebar toggle button, so it renders into the
+        // title bar and overlaps the traffic-light buttons at the top-left.
+        let toolbar = NSToolbar(identifier: "AutomationListToolbar")
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
         window.contentView = NSHostingView(rootView: AutomationListView())
         window.delegate = windowDelegate
         self.window = window

@@ -8,16 +8,9 @@ struct NotchFlowApp: App {
     private let services = AppServices.shared
 
     var body: some Scene {
-        MenuBarExtra(
-            "NotchFlow",
-            systemImage: "capsule.tophalf.filled",
-            isInserted: .constant(true)
-        ) {
-            MenuBarContent(
-                model: services.model,
-                launchAtLoginController: services.launchAtLoginController
-            )
-        }
+        // The menu bar icon is owned by `StatusItemController` (AppKit
+        // `NSStatusItem`), not SwiftUI's `MenuBarExtra` — see
+        // StatusItemController.swift for why.
         Settings {
             VStack(alignment: .leading, spacing: 8) {
                 Text("NotchFlow")

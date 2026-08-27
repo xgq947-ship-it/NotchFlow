@@ -9,6 +9,10 @@ final class AppServices {
     let paths = Paths.live
     let model = NotchStatusModel()
     lazy var launchAtLoginController = LaunchAtLoginController()
+    lazy var statusItemController = StatusItemController(
+        model: model,
+        launchAtLoginController: launchAtLoginController
+    )
     lazy var windowController = NotchWindowController(model: model)
     lazy var automationWindowController = AutomationListWindowController()
     lazy var subscriptionWindowController = SubscriptionWindowController(
@@ -45,6 +49,7 @@ final class AppServices {
     private init() {}
 
     func start() {
+        statusItemController.install()
         _ = windowController
         _ = urlHandler
         // 先持有活性锁（重试覆盖重复实例终止时的锁交接），再启动文件 inbox 监听。

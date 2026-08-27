@@ -393,12 +393,16 @@ struct NotchFlowTestRunner {
         }
 
         run("app keeps its menu item inserted and reopens the automation window", failures: &failures) {
-            let app = try String(contentsOfFile: "NotchFlow/NotchFlowApp.swift", encoding: .utf8)
             let appDelegate = try String(contentsOfFile: "NotchFlow/AppDelegate.swift", encoding: .utf8)
 
+            // SwiftUI's `MenuBarExtra` (even with `isInserted: .constant(true)`)
+            // does not reliably insert its status item for this ad-hoc signed,
+            // SwiftPM-built app: the process runs but no icon ever appears. The
+            // menu bar icon is now owned by an AppKit `NSStatusItem`
+            // (StatusItemController), installed explicitly during startup.
             try expect(
-                app.contains("isInserted: .constant(true)"),
-                "macOS must not remove the app's only menu-bar scene"
+                appDelegate.contains("statusItemController.install()"),
+                "app must install its AppKit status item on launch so the menu-bar icon always appears"
             )
             try expect(
                 appDelegate.contains("applicationOpenUntitledFile"),
