@@ -78,4 +78,10 @@ rm -f "$DMG_PATH"
   "$DMG_PATH"
 /usr/bin/hdiutil verify "$DMG_PATH"
 
+# Remove the staging bundle now that the dmg is built. Leaving a second signed
+# NotchFlow.app on disk lets LaunchServices resolve two paths to the same
+# bundle id (com.dasheng.NotchFlow), which corrupts the app's menu-bar identity
+# and stops the status-bar icon from drawing.
+rm -rf "$STAGING_DIR"
+
 echo "已生成：$DMG_PATH"

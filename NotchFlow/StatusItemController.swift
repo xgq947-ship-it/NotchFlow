@@ -2,14 +2,11 @@ import AppKit
 import NotchFlowCore
 import SwiftUI
 
-/// Owns the menu bar status item directly via AppKit instead of SwiftUI's
-/// `MenuBarExtra`. `MenuBarExtra` (even with `isInserted: .constant(true)`)
-/// has proven unreliable for this Swift Package Manager-built, ad-hoc signed
-/// `.app`: the process launches and stays alive, but the status item never
-/// gets inserted, leaving the app with no menu bar icon, no Dock icon, and no
-/// window — effectively invisible. An `NSStatusItem` created explicitly during
-/// `applicationDidFinishLaunching` does not depend on SwiftUI's scene
-/// lifecycle and reliably appears.
+/// Owns the menu bar icon directly via an AppKit `NSStatusItem`, installed from
+/// `AppDelegate.applicationDidFinishLaunching`, rather than SwiftUI's
+/// `MenuBarExtra`. A `MenuBarExtra` is the SwiftUI-idiomatic way to do this, but
+/// an explicit `NSStatusItem` keeps full control over the icon and its popover
+/// and does not depend on SwiftUI scene wiring.
 @MainActor
 final class StatusItemController {
     private let model: NotchStatusModel

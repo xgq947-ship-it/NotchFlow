@@ -15,7 +15,15 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_BINARY="$APP_MACOS/$APP_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-LEGACY_APP_BUNDLES=("$ROOT_DIR/dist/$APP_NAME.app")
+# Any other .app under the repo that carries the SAME bundle id must be
+# unregistered and removed: LaunchServices resolving two paths to one bundle id
+# corrupts the app's menu-bar identity and the status item never draws (the icon
+# is created but pinned off-screen). dist/staging/ is produced by the dmg
+# packaging step and previously leaked a second com.dasheng.NotchFlow bundle.
+LEGACY_APP_BUNDLES=(
+  "$ROOT_DIR/dist/$APP_NAME.app"
+  "$ROOT_DIR/dist/staging/$APP_NAME.app"
+)
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
